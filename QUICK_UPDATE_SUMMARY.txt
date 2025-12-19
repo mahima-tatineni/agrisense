@@ -1,0 +1,63 @@
+═══════════════════════════════════════════════════════
+  LANDING PAGE - UPDATED LAYOUT
+═══════════════════════════════════════════════════════
+
+WHAT CHANGED:
+-------------
+
+✅ "Welcome to AgriSense" now on SINGLE LINE
+✅ "AgriSense" in THIN ITALIC (font-weight: 300)
+✅ Typewriter animation still active
+✅ Positioned ABOVE the Get Started button
+✅ Removed subtitle text
+✅ Clean, minimalist design
+
+═══════════════════════════════════════════════════════
+
+VISUAL RESULT:
+--------------
+
+┌─────────────────────────────────┐
+│                                 │
+│   [Background Image]            │
+│                                 │
+│                                 │
+│                                 │
+│                                 │
+│                                 │
+│                                 │
+│                                 │
+│                                 │
+│  Welcome to AgriSense|          │ ← Single line
+│                                 │
+│  ┌─────────────────────────┐   │
+│  │     Get Started         │   │
+│  └─────────────────────────┘   │
+│                                 │
+└─────────────────────────────────┘
+
+═══════════════════════════════════════════════════════
+
+TEXT STYLING:
+-------------
+
+"Welcome to " → Regular weight (400)
+"AgriSense"   → Thin italic (300) + typewriter
+"|"           → Blinking cursor
+
+All on the same line!
+
+═══════════════════════════════════════════════════════
+
+TO TEST:
+--------
+
+npm start -- --clear
+
+Then watch:
+✅ Text appears at bottom above button
+✅ "AgriSense" types out in thin italic
+✅ Cursor blinks
+✅ Clean, modern look
+
+═══════════════════════════════════════════════════════

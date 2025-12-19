@@ -1,0 +1,95 @@
+═══════════════════════════════════════════════════════
+  QUICK TEST GUIDE
+═══════════════════════════════════════════════════════
+
+RUN THE APP:
+------------
+npm start -- --clear
+
+═══════════════════════════════════════════════════════
+
+WELCOME SCREEN:
+---------------
+
+✅ Text is left-aligned at bottom
+✅ No typewriter animation
+✅ Language changes every 3 seconds:
+   English → Telugu → Hindi → (repeat)
+✅ Smooth fade transitions
+✅ No jumping or shifting
+✅ Button text changes with language
+
+═══════════════════════════════════════════════════════
+
+LOCATION SCREEN:
+----------------
+
+TEST 1: GPS Detection
+  1. Tap "Use current location" card
+  2. Grant location permission
+  3. See loading spinner
+  4. Location detected automatically
+  5. See summary card with location
+  6. Tap "Use this location"
+
+TEST 2: Manual Selection
+  1. Tap "Choose location manually" card
+  2. Type in search bar (e.g., "pune")
+  3. See filtered results
+  4. Tap a location
+  5. See summary card
+  6. Tap "Use this location"
+
+TEST 3: Language Switching
+  1. Tap EN/TE/HI buttons in top-right
+  2. All text translates
+  3. Try GPS in Telugu
+  4. Try manual search in Hindi
+
+TEST 4: Error Handling
+  1. Deny location permission
+  2. See error alert in current language
+  3. Manual selection opens automatically
+
+═══════════════════════════════════════════════════════
+
+WHAT TO LOOK FOR:
+-----------------
+
+Welcome Screen:
+  ✓ Text at left bottom
+  ✓ Smooth language cycling
+  ✓ No animation glitches
+  ✓ Button text changes
+
+Location Screen:
+  ✓ Green background at top
+  ✓ White rounded sheet
+  ✓ Two big cards
+  ✓ GPS status chip
+  ✓ Search works
+  ✓ Smooth animations
+  ✓ Error messages clear
+  ✓ All languages work
+
+═══════════════════════════════════════════════════════
+
+FEATURES IMPLEMENTED:
+---------------------
+
+✅ Left-aligned welcome text
+✅ Language cycling (no typewriter)
+✅ Redesigned location screen
+✅ GPS auto-detection
+✅ Manual search with filtering
+✅ Multi-language support (EN/TE/HI)
+✅ Error handling
+✅ Loading states
+✅ Smooth animations
+✅ Professional UI
+
+═══════════════════════════════════════════════════════
+
+ALL DONE! 🎉
+
+═══════════════════════════════════════════════════════

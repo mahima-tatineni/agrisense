@@ -1,0 +1,183 @@
+═══════════════════════════════════════════════════════
+  LANDING PAGE - TYPEWRITER ANIMATION DEMO
+═══════════════════════════════════════════════════════
+
+ANIMATION SEQUENCE:
+-------------------
+
+Frame 1 (0ms):
+┌─────────────────────────────────┐
+│                                 │
+│         Welcome to              │
+│                                 │
+│            |                    │  ← Cursor blinks
+│                                 │
+│   Your AI-powered farming       │
+│        assistant                │
+│                                 │
+└─────────────────────────────────┘
+
+Frame 2 (150ms):
+┌─────────────────────────────────┐
+│                                 │
+│         Welcome to              │
+│                                 │
+│            A|                   │  ← "A" appears
+│                                 │
+│   Your AI-powered farming       │
+│        assistant                │
+│                                 │
+└─────────────────────────────────┘
+
+Frame 3 (300ms):
+┌─────────────────────────────────┐
+│                                 │
+│         Welcome to              │
+│                                 │
+│            Ag|                  │  ← "Ag" appears
+│                                 │
+│   Your AI-powered farming       │
+│        assistant                │
+│                                 │
+└─────────────────────────────────┘
+
+Frame 4 (450ms):
+┌─────────────────────────────────┐
+│                                 │
+│         Welcome to              │
+│                                 │
+│            Agr|                 │  ← "Agr" appears
+│                                 │
+│   Your AI-powered farming       │
+│        assistant                │
+│                                 │
+└─────────────────────────────────┘
+
+Frame 5 (600ms):
+┌─────────────────────────────────┐
+│                                 │
+│         Welcome to              │
+│                                 │
+│            Agri|                │  ← "Agri" appears
+│                                 │
+│   Your AI-powered farming       │
+│        assistant                │
+│                                 │
+└─────────────────────────────────┘
+
+Frame 6 (750ms):
+┌─────────────────────────────────┐
+│                                 │
+│         Welcome to              │
+│                                 │
+│           AgriS|                │  ← "AgriS" appears
+│                                 │
+│   Your AI-powered farming       │
+│        assistant                │
+│                                 │
+└─────────────────────────────────┘
+
+Frame 7 (900ms):
+┌─────────────────────────────────┐
+│                                 │
+│         Welcome to              │
+│                                 │
+│          AgriSe|                │  ← "AgriSe" appears
+│                                 │
+│   Your AI-powered farming       │
+│        assistant                │
+│                                 │
+└─────────────────────────────────┘
+
+Frame 8 (1050ms):
+┌─────────────────────────────────┐
+│                                 │
+│         Welcome to              │
+│                                 │
+│         AgriSen|                │  ← "AgriSen" appears
+│                                 │
+│   Your AI-powered farming       │
+│        assistant                │
+│                                 │
+└─────────────────────────────────┘
+
+Frame 9 (1200ms):
+┌─────────────────────────────────┐
+│                                 │
+│         Welcome to              │
+│                                 │
+│        AgriSens|                │  ← "AgriSens" appears
+│                                 │
+│   Your AI-powered farming       │
+│        assistant                │
+│                                 │
+└─────────────────────────────────┘
+
+Frame 10 (1350ms):
+┌─────────────────────────────────┐
+│                                 │
+│         Welcome to              │
+│                                 │
+│        AgriSense|               │  ← Complete!
+│                                 │
+│   Your AI-powered farming       │
+│        assistant                │
+│                                 │
+└─────────────────────────────────┘
+
+CURSOR BLINKING (continuous):
+┌─────────────────────────────────┐
+│        AgriSense|               │  ← Visible
+└─────────────────────────────────┘
+        ↓ (500ms)
+┌─────────────────────────────────┐
+│        AgriSense                │  ← Hidden
+└─────────────────────────────────┘
+        ↓ (500ms)
+┌─────────────────────────────────┐
+│        AgriSense|               │  ← Visible
+└─────────────────────────────────┘
+        ↓ (continues...)
+
+═══════════════════════════════════════════════════════
+
+TEXT STYLING:
+-------------
+
+"Welcome to"
+  - Font: Italic
+  - Size: 24px
+  - Color: White
+  - Shadow: Yes
+
+"AgriSense"
+  - Font: Italic + Bold
+  - Size: 44px
+  - Color: White
+  - Shadow: Yes
+  - Letter Spacing: 2px
+  - Animation: Typewriter
+
+"Your AI-powered farming assistant"
+  - Font: Italic
+  - Size: 18px
+  - Color: White
+  - Shadow: Yes
+  - Line Height: 28px
+
+═══════════════════════════════════════════════════════
+
+TECHNICAL DETAILS:
+------------------
+
+Typewriter Speed: 150ms per character
+Cursor Blink: 500ms interval
+Total Animation Time: ~1.5 seconds
+Characters: 10 (AgriSense)
+
+Animation Math:
+- 10 characters × 150ms = 1500ms total
+- First character at 150ms
+- Last character at 1500ms
+
+═══════════════════════════════════════════════════════

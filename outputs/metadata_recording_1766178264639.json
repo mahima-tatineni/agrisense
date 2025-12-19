@@ -1,0 +1,17 @@
+{
+  "audio_file": "response_recording_1766178264639.mp3",
+  "transcription": " It is a green scooter thatеру sudo.",
+  "language": "en",
+  "intent": "ERROR",
+  "analysis": null,
+  "recommendations": null,
+  "comparison": null,
+  "explanation": "I encountered an error. Please try again.",
+  "farm_state": {
+    "location": "Hyderabad, Telangana",
+    "crop": "None",
+    "water": "Medium",
+    "riskTolerance": "Medium",
+    "season": "Rabi"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "audio_file": "response_recording_1766178361135.mp3",
+  "transcription": " Present",
+  "language": "en",
+  "intent": "ERROR",
+  "analysis": null,
+  "recommendations": null,
+  "comparison": null,
+  "explanation": "I encountered an error. Please try again.",
+  "farm_state": {
+    "location": "Hyderabad, Telangana",
+    "crop": "None",
+    "water": "Medium",
+    "riskTolerance": "Medium",
+    "season": "Rabi"
+  }
+}

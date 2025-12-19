@@ -11,6 +11,9 @@ export interface FarmProfile {
   soilType?: string;
   landSize?: number;
   currentCrop?: string;
+  crops?: string[];
+  waterAvailability?: string;
+  riskTolerance?: string;
   lastUpdated: string;
 }
 

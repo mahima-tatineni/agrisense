@@ -4,6 +4,7 @@ export const theme = {
     primary: '#43A047', // Darker green (from inspo)
     primaryDark: '#2E7D32', // Even darker green
     primaryLight: '#66BB6A',
+    secondary: '#8BC34A', // Light green secondary
     accent: '#8BC34A', // Light green accent
     text: '#1B5E20', // Dark green text
     textLight: '#388E3C',

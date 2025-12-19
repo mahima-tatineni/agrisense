@@ -1,0 +1,17 @@
+{
+  "audio_file": "response_recording_1766181914388.mp3",
+  "transcription": " Which crop should I plant in Hyderabad?",
+  "language": "en",
+  "intent": "CROP_RECOMMENDATION",
+  "analysis": null,
+  "recommendations": null,
+  "comparison": null,
+  "explanation": "I'm having trouble processing your request. Please try again.",
+  "farm_state": {
+    "location": "Hyderabad, Telangana",
+    "crop": "None",
+    "water": "Medium",
+    "riskTolerance": "Medium",
+    "season": "Rabi"
+  }
+}

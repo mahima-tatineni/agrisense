@@ -89,48 +89,57 @@ const translations = {
 export default function LocationScreen() {
   const router = useRouter();
   const { language, setFarmProfile } = useAppStore();
-  const [detecting, setDetecting] = useState(false);
+  const [detecting, setDetecting] = useState(true); // Start with detecting true
   const [showManualSelection, setShowManualSelection] = useState(false);
   const [selectedState, setSelectedState] = useState<string>('');
   const [selectedDistrict, setSelectedDistrict] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [gpsEnabled, setGpsEnabled] = useState(false);
+  const [autoDetectAttempted, setAutoDetectAttempted] = useState(false);
   const lastGeocodeTimeRef = React.useRef<number>(0);
 
   const t = translations[language];
 
+  // Auto-detect location on mount
+  React.useEffect(() => {
+    detectLocation();
+  }, []);
+
   const detectLocation = async () => {
     setDetecting(true);
+    setAutoDetectAttempted(true);
+    
     try {
+      console.log('📍 [LOCATION] Requesting location permissions...');
       const { status } = await Location.requestForegroundPermissionsAsync();
 
       if (status !== 'granted') {
-        Alert.alert(t.permissionDenied, t.permissionMessage);
+        console.warn('⚠️ [LOCATION] Permission denied');
         setDetecting(false);
         setShowManualSelection(true);
         return;
       }
 
+      console.log('✅ [LOCATION] Permission granted');
       setGpsEnabled(true);
 
+      console.log('📍 [LOCATION] Getting current position...');
       const location = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
+        accuracy: Location.Accuracy.Balanced, // Changed from High to Balanced for better reliability
+        timeInterval: 5000,
+        distanceInterval: 0,
       });
 
+      console.log('✅ [LOCATION] Position obtained:', location.coords);
       setCoords({
         latitude: location.coords.latitude,
         longitude: location.coords.longitude,
       });
 
-      // Throttle reverse geocoding to prevent rate limit errors (minimum 60 seconds between calls)
-      const now = Date.now();
-      const timeSinceLastGeocode = now - lastGeocodeTimeRef.current;
-      const GEOCODE_THROTTLE_MS = 60000; // 60 seconds
-
-      if (timeSinceLastGeocode >= GEOCODE_THROTTLE_MS) {
-        lastGeocodeTimeRef.current = now;
-
+      // Try reverse geocoding, but don't fail if it doesn't work
+      try {
+        console.log('🔍 [LOCATION] Attempting reverse geocoding...');
         const reverseGeocode = await Location.reverseGeocodeAsync({
           latitude: location.coords.latitude,
           longitude: location.coords.longitude,
@@ -138,42 +147,90 @@ export default function LocationScreen() {
 
         if (reverseGeocode.length > 0) {
           const place = reverseGeocode[0];
+          console.log('📍 [LOCATION] Geocoded place:', place);
+          
           const detectedState = place.region || '';
           const detectedDistrict = place.subregion || place.city || place.district || '';
 
-          const matchedState = indianStates.find(
-            (s) =>
-              s.name.toLowerCase().includes(detectedState.toLowerCase()) ||
-              detectedState.toLowerCase().includes(s.name.toLowerCase())
-          );
-
-          if (matchedState) {
-            setSelectedState(matchedState.name);
-
-            const matchedDistrict = matchedState.districts.find(
-              (d) =>
-                d.toLowerCase().includes(detectedDistrict.toLowerCase()) ||
-                detectedDistrict.toLowerCase().includes(d.toLowerCase())
+          if (detectedState && detectedDistrict) {
+            const matchedState = indianStates.find(
+              (s) =>
+                s.name.toLowerCase().includes(detectedState.toLowerCase()) ||
+                detectedState.toLowerCase().includes(s.name.toLowerCase())
             );
 
-            if (matchedDistrict) {
-              setSelectedDistrict(matchedDistrict);
+            if (matchedState) {
+              setSelectedState(matchedState.name);
+
+              const matchedDistrict = matchedState.districts.find(
+                (d) =>
+                  d.toLowerCase().includes(detectedDistrict.toLowerCase()) ||
+                  detectedDistrict.toLowerCase().includes(d.toLowerCase())
+              );
+
+              if (matchedDistrict) {
+                setSelectedDistrict(matchedDistrict);
+              } else {
+                setSelectedDistrict(detectedDistrict);
+              }
+              
+              console.log('✅ [LOCATION] Location detected:', matchedState.name, matchedDistrict || detectedDistrict);
+              
+              // Auto-continue if we have both state and district
+              setTimeout(() => {
+                autoSaveAndContinue(
+                  matchedState.name,
+                  matchedDistrict || detectedDistrict,
+                  location.coords
+                );
+              }, 1500);
+              return; // Success, exit early
             } else {
+              setSelectedState(detectedState);
               setSelectedDistrict(detectedDistrict);
+              
+              setTimeout(() => {
+                autoSaveAndContinue(detectedState, detectedDistrict, location.coords);
+              }, 1500);
+              return; // Success, exit early
             }
-          } else {
-            setSelectedState(detectedState);
-            setSelectedDistrict(detectedDistrict);
           }
         }
+      } catch (geocodeError) {
+        console.warn('⚠️ [LOCATION] Reverse geocoding failed:', geocodeError);
+        // Continue to manual selection - geocoding is optional
       }
+
+      // If we get here, geocoding failed or returned no results
+      // Show manual selection but keep the coordinates
+      console.log('ℹ️ [LOCATION] Geocoding unavailable, showing manual selection with coordinates');
+      setShowManualSelection(true);
+      
     } catch (error: any) {
-      console.error('Location detection error:', error);
-      Alert.alert(t.detectionFailed, t.detectionFailedMessage);
+      console.error('❌ [LOCATION] Detection error:', error);
+      setDetecting(false);
       setShowManualSelection(true);
     } finally {
       setDetecting(false);
     }
+  };
+
+  const autoSaveAndContinue = (state: string, district: string, coordinates: any) => {
+    console.log('💾 [LOCATION] Auto-saving location:', state, district);
+    
+    setFarmProfile({
+      id: Date.now().toString(),
+      location: {
+        state: state,
+        district: district,
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
+      },
+      lastUpdated: new Date().toISOString(),
+    });
+
+    console.log('✅ [LOCATION] Navigating to dashboard');
+    router.push('/dashboard');
   };
 
   const handleContinue = () => {
@@ -253,10 +310,28 @@ export default function LocationScreen() {
                 {gpsEnabled ? t.gpsEnabled : t.gpsOff}
               </Text>
             </View>
+            
+            {/* Coordinates detected but geocoding failed */}
+            {gpsEnabled && coords && !selectedState && showManualSelection && (
+              <View style={styles.infoChip}>
+                <Text style={styles.infoText}>
+                  📍 GPS coordinates obtained. Please select your location manually.
+                </Text>
+              </View>
+            )}
           </View>
 
-          {/* Action Cards */}
-          {!showManualSelection && (
+          {/* Loading State - Show while detecting */}
+          {detecting && !showManualSelection && (
+            <Animated.View entering={FadeInDown.duration(400)} style={styles.detectingCard}>
+              <ActivityIndicator size="large" color={theme.colors.primary} />
+              <Text style={styles.detectingText}>{t.detecting}</Text>
+              <Text style={styles.detectingSubtext}>This will only take a moment...</Text>
+            </Animated.View>
+          )}
+
+          {/* Action Cards - Only show if auto-detect failed and manual not shown */}
+          {!detecting && !showManualSelection && autoDetectAttempted && (
             <View style={styles.cardsContainer}>
               {/* Auto Detect Card */}
               <LocationCard
@@ -264,8 +339,7 @@ export default function LocationScreen() {
                 title={t.autoDetect}
                 subtitle={t.autoDetectSub}
                 onPress={detectLocation}
-                loading={detecting}
-                loadingText={t.detecting}
+                loading={false}
               />
 
               {/* Manual Select Card */}
@@ -486,6 +560,20 @@ const styles = StyleSheet.create({
   statusTextActive: {
     color: theme.colors.primary,
   },
+  infoChip: {
+    backgroundColor: '#E3F2FD',
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderRadius: 12,
+    marginTop: theme.spacing.md,
+    borderLeftWidth: 3,
+    borderLeftColor: theme.colors.info,
+  },
+  infoText: {
+    fontSize: theme.fontSize.sm,
+    color: '#1565C0',
+    lineHeight: 18,
+  },
   cardsContainer: {
     gap: theme.spacing.md,
     marginBottom: theme.spacing.xl,
@@ -648,5 +736,30 @@ const styles = StyleSheet.create({
     color: theme.colors.textSecondary,
     textAlign: 'center',
     fontStyle: 'italic',
+  },
+  detectingCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: 16,
+    padding: theme.spacing.xl * 2,
+    alignItems: 'center',
+    marginBottom: theme.spacing.xl,
+    borderWidth: 1.5,
+    borderColor: theme.colors.border,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  detectingText: {
+    fontSize: theme.fontSize.lg,
+    fontWeight: '600',
+    color: theme.colors.primary,
+    marginTop: theme.spacing.md,
+    marginBottom: theme.spacing.xs,
+  },
+  detectingSubtext: {
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.textSecondary,
   },
 });

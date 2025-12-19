@@ -1,75 +1,236 @@
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
+import { API_CONFIG } from '../config/api';
 import { theme } from '../constants/theme';
-import { cropCatalog } from '../data/cropCatalog';
 import { t } from '../i18n/translations';
 import { useAppStore } from '../store/appStore';
-import { CropRecommendation } from '../types';
+
+interface CropRecommendation {
+  crop: string;
+  suitability: string;
+  reason: string;
+  expected_yield: string;
+}
+
+interface DatasetResult {
+  found: boolean;
+  location: string;
+  soil_summary: {
+    avg_pH: number;
+    avg_nitrogen: number;
+    avg_phosphorus: number;
+    avg_potassium: number;
+    avg_temperature: number;
+    avg_rainfall: number;
+    avg_humidity: number;
+  };
+  recommendations: CropRecommendation[];
+  data_points: number;
+}
 
 export default function CropsScreen() {
   const router = useRouter();
-  const { language, farmProfile, soilData } = useAppStore();
-  const [riskTolerance, setRiskTolerance] = useState(2);
-  const [recommendations, setRecommendations] = useState<CropRecommendation[]>([]);
+  const { language, farmProfile } = useAppStore();
+  const [loading, setLoading] = useState(true);
+  const [datasetResult, setDatasetResult] = useState<DatasetResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    generateRecommendations();
-  }, [riskTolerance]);
+    fetchRecommendations();
+  }, []);
 
-  const generateRecommendations = () => {
-    // Simple offline recommendation logic
-    const recs: CropRecommendation[] = cropCatalog.map((crop) => {
-      const category =
-        crop.riskLevel === 1
-          ? 'safe'
-          : crop.riskLevel === 2
-          ? 'balanced'
-          : 'high-profit';
+  const fetchRecommendations = async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const location = `${farmProfile?.location.district}, ${farmProfile?.location.state}`;
       
-      return {
-        name: crop.name,
-        category,
-        expectedYield: crop.expectedYield,
-        waterRequirement: crop.waterRequirement,
-        confidence: Math.floor(Math.random() * 20) + 75,
-        reasoning: `Suitable for ${farmProfile?.location.district}. ${crop.suitableSeasons.join(', ')} season crop.`,
-        riskLevel: crop.riskLevel,
-      };
-    });
+      console.log('🌾 [CROPS] Fetching recommendations for:', location);
 
-    setRecommendations(recs);
+      const response = await fetch(`${API_CONFIG.BASE_URL}/query-agent`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          query: 'What crops should I plant? Give me recommendations.',
+          farm_state: {
+            location: location,
+            water: farmProfile?.waterAvailability || 'Medium',
+            season: getCurrentSeason(),
+          },
+          language: language,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Server error: ${response.status}`);
+      }
+
+      const data = await response.json();
+      console.log('✅ [CROPS] Response received:', data);
+
+      if (data.dataset_result && data.dataset_result.found) {
+        setDatasetResult(data.dataset_result);
+      } else {
+        setError('No data available for your location. Showing general recommendations.');
+        // Use fallback data
+        setDatasetResult({
+          found: true,
+          location: location,
+          soil_summary: {
+            avg_pH: 7.0,
+            avg_nitrogen: 200,
+            avg_phosphorus: 15,
+            avg_potassium: 200,
+            avg_temperature: 25,
+            avg_rainfall: 100,
+            avg_humidity: 60,
+          },
+          recommendations: [
+            {
+              crop: 'Rice',
+              suitability: 'Medium',
+              reason: 'General recommendation for your region',
+              expected_yield: '3-4 tons/acre',
+            },
+            {
+              crop: 'Maize',
+              suitability: 'Medium',
+              reason: 'Versatile crop suitable for various conditions',
+              expected_yield: '3-4 tons/acre',
+            },
+          ],
+          data_points: 0,
+        });
+      }
+    } catch (err) {
+      console.error('❌ [CROPS] Error fetching recommendations:', err);
+      setError('Unable to fetch recommendations. Please check your connection.');
+      Alert.alert(
+        'Connection Error',
+        'Unable to fetch crop recommendations. Please check your internet connection and try again.',
+        [{ text: 'OK' }]
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const safeCrops = recommendations.filter((r) => r.category === 'safe');
-  const balancedCrops = recommendations.filter((r) => r.category === 'balanced');
-  const highProfitCrops = recommendations.filter((r) => r.category === 'high-profit');
+  const getCurrentSeason = () => {
+    const month = new Date().getMonth() + 1;
+    if (month >= 6 && month <= 10) return 'Kharif';
+    if (month >= 11 || month <= 2) return 'Rabi';
+    return 'Zaid';
+  };
+
+  const getSuitabilityColor = (suitability: string) => {
+    switch (suitability.toLowerCase()) {
+      case 'high':
+        return theme.colors.success;
+      case 'medium':
+        return theme.colors.warning;
+      case 'low':
+        return theme.colors.error;
+      default:
+        return theme.colors.textSecondary;
+    }
+  };
+
+  const getSuitabilityIcon = (suitability: string) => {
+    switch (suitability.toLowerCase()) {
+      case 'high':
+        return '🌟';
+      case 'medium':
+        return '⚖️';
+      case 'low':
+        return '⚠️';
+      default:
+        return '📊';
+    }
+  };
 
   const renderCropCard = (crop: CropRecommendation, index: number) => (
     <Animated.View
-      key={crop.name}
+      key={`${crop.crop}-${index}`}
       entering={FadeInDown.delay(index * 100).duration(400)}
       style={styles.cropCard}
     >
-      <Text style={styles.cropName}>{crop.name}</Text>
-      <View style={styles.cropDetails}>
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>{t('expected_yield', language)}:</Text>
-          <Text style={styles.detailValue}>{crop.expectedYield} kg/ha</Text>
-        </View>
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>{t('water_req', language)}:</Text>
-          <Text style={styles.detailValue}>{crop.waterRequirement}</Text>
-        </View>
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>{t('confidence', language)}:</Text>
-          <Text style={styles.detailValue}>{crop.confidence}%</Text>
+      <View style={styles.cropHeader}>
+        <Text style={styles.cropName}>{crop.crop}</Text>
+        <View style={[styles.suitabilityBadge, { backgroundColor: getSuitabilityColor(crop.suitability) + '20' }]}>
+          <Text style={[styles.suitabilityText, { color: getSuitabilityColor(crop.suitability) }]}>
+            {getSuitabilityIcon(crop.suitability)} {crop.suitability}
+          </Text>
         </View>
       </View>
-      <Text style={styles.reasoning}>{crop.reasoning}</Text>
+      
+      <View style={styles.cropDetails}>
+        <View style={styles.detailRow}>
+          <Text style={styles.detailLabel}>Expected Yield:</Text>
+          <Text style={styles.detailValue}>{crop.expected_yield}</Text>
+        </View>
+      </View>
+      
+      <Text style={styles.reasoning}>{crop.reason}</Text>
     </Animated.View>
   );
+
+  const renderSoilInfo = () => {
+    if (!datasetResult?.soil_summary) return null;
+
+    const soil = datasetResult.soil_summary;
+
+    return (
+      <Animated.View entering={FadeInDown.duration(400)} style={styles.soilCard}>
+        <Text style={styles.soilTitle}>📊 Soil & Climate Analysis</Text>
+        <Text style={styles.soilSubtitle}>
+          Based on {datasetResult.data_points} data points from your region
+        </Text>
+        
+        <View style={styles.soilGrid}>
+          <View style={styles.soilItem}>
+            <Text style={styles.soilLabel}>pH Level</Text>
+            <Text style={styles.soilValue}>{soil.avg_pH}</Text>
+          </View>
+          <View style={styles.soilItem}>
+            <Text style={styles.soilLabel}>Temperature</Text>
+            <Text style={styles.soilValue}>{soil.avg_temperature}°C</Text>
+          </View>
+          <View style={styles.soilItem}>
+            <Text style={styles.soilLabel}>Rainfall</Text>
+            <Text style={styles.soilValue}>{soil.avg_rainfall} mm</Text>
+          </View>
+          <View style={styles.soilItem}>
+            <Text style={styles.soilLabel}>Humidity</Text>
+            <Text style={styles.soilValue}>{soil.avg_humidity}%</Text>
+          </View>
+          <View style={styles.soilItem}>
+            <Text style={styles.soilLabel}>Nitrogen</Text>
+            <Text style={styles.soilValue}>{soil.avg_nitrogen} mg/kg</Text>
+          </View>
+          <View style={styles.soilItem}>
+            <Text style={styles.soilLabel}>Phosphorus</Text>
+            <Text style={styles.soilValue}>{soil.avg_phosphorus} mg/kg</Text>
+          </View>
+        </View>
+      </Animated.View>
+    );
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={theme.colors.primary} />
+          <Text style={styles.loadingText}>Analyzing soil and climate data...</Text>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -80,49 +241,40 @@ export default function CropsScreen() {
 
         <Text style={styles.header}>{t('crop_recommendations', language)}</Text>
         <Text style={styles.location}>
-          📍 {farmProfile?.location.district}, {farmProfile?.location.state}
+          📍 {datasetResult?.location || `${farmProfile?.location.district}, ${farmProfile?.location.state}`}
         </Text>
 
-        <View style={styles.sliderContainer}>
-          <Text style={styles.sliderLabel}>{t('risk_tolerance', language)}</Text>
-          <View style={styles.sliderTrack}>
-            {[1, 2, 3].map((level) => (
-              <TouchableOpacity
-                key={level}
-                style={[
-                  styles.sliderDot,
-                  riskTolerance === level && styles.sliderDotActive,
-                ]}
-                onPress={() => setRiskTolerance(level)}
-              />
-            ))}
+        {error && (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorText}>⚠️ {error}</Text>
           </View>
-          <View style={styles.sliderLabels}>
-            <Text style={styles.sliderLabelText}>{t('low_risk', language)}</Text>
-            <Text style={styles.sliderLabelText}>{t('high_risk', language)}</Text>
-          </View>
+        )}
+
+        {renderSoilInfo()}
+
+        <View style={styles.recommendationsHeader}>
+          <Text style={styles.categoryTitle}>🌾 Recommended Crops</Text>
+          <TouchableOpacity onPress={fetchRecommendations} style={styles.refreshButton}>
+            <Text style={styles.refreshText}>🔄 Refresh</Text>
+          </TouchableOpacity>
         </View>
 
-        {safeCrops.length > 0 && (
-          <>
-            <Text style={styles.categoryTitle}>🛡️ {t('safe_crops', language)}</Text>
-            {safeCrops.map((crop, index) => renderCropCard(crop, index))}
-          </>
+        {datasetResult?.recommendations && datasetResult.recommendations.length > 0 ? (
+          datasetResult.recommendations.map((crop, index) => renderCropCard(crop, index))
+        ) : (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyText}>No recommendations available</Text>
+            <TouchableOpacity onPress={fetchRecommendations} style={styles.retryButton}>
+              <Text style={styles.retryButtonText}>Try Again</Text>
+            </TouchableOpacity>
+          </View>
         )}
 
-        {balancedCrops.length > 0 && (
-          <>
-            <Text style={styles.categoryTitle}>⚖️ {t('balanced_crops', language)}</Text>
-            {balancedCrops.map((crop, index) => renderCropCard(crop, index))}
-          </>
-        )}
-
-        {highProfitCrops.length > 0 && (
-          <>
-            <Text style={styles.categoryTitle}>💰 {t('high_profit_crops', language)}</Text>
-            {highProfitCrops.map((crop, index) => renderCropCard(crop, index))}
-          </>
-        )}
+        <View style={styles.footer}>
+          <Text style={styles.footerText}>
+            💡 Recommendations based on real agricultural data from your region
+          </Text>
+        </View>
       </ScrollView>
     </View>
   );
@@ -136,6 +288,16 @@ const styles = StyleSheet.create({
   content: {
     padding: theme.spacing.md,
     paddingTop: 60,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: theme.spacing.md,
+    fontSize: theme.fontSize.md,
+    color: theme.colors.textSecondary,
   },
   backButton: {
     marginBottom: theme.spacing.md,
@@ -157,50 +319,80 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.lg,
     fontWeight: '500',
   },
-  sliderContainer: {
+  errorBanner: {
+    backgroundColor: '#FFF3CD',
+    padding: theme.spacing.md,
+    borderRadius: theme.borderRadius.md,
+    marginBottom: theme.spacing.md,
+    borderLeftWidth: 4,
+    borderLeftColor: theme.colors.warning,
+  },
+  errorText: {
+    fontSize: theme.fontSize.sm,
+    color: '#856404',
+  },
+  soilCard: {
     backgroundColor: theme.colors.white,
     borderRadius: theme.borderRadius.md,
     padding: theme.spacing.lg,
     marginBottom: theme.spacing.lg,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
-  sliderLabel: {
-    fontSize: theme.fontSize.md,
-    fontWeight: '600',
+  soilTitle: {
+    fontSize: theme.fontSize.lg,
+    fontWeight: 'bold',
     color: theme.colors.text,
+    marginBottom: theme.spacing.xs,
+  },
+  soilSubtitle: {
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.textSecondary,
     marginBottom: theme.spacing.md,
   },
-  sliderTrack: {
+  soilGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  soilItem: {
+    width: '48%',
+    backgroundColor: theme.colors.background,
+    padding: theme.spacing.md,
+    borderRadius: theme.borderRadius.sm,
+    marginBottom: theme.spacing.sm,
+  },
+  soilLabel: {
+    fontSize: theme.fontSize.xs,
+    color: theme.colors.textSecondary,
+    marginBottom: theme.spacing.xs,
+  },
+  soilValue: {
+    fontSize: theme.fontSize.lg,
+    fontWeight: 'bold',
+    color: theme.colors.primary,
+  },
+  recommendationsHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: theme.spacing.sm,
-  },
-  sliderDot: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: theme.colors.border,
-    borderWidth: 2,
-    borderColor: theme.colors.border,
-  },
-  sliderDotActive: {
-    backgroundColor: theme.colors.primary,
-    borderColor: theme.colors.primary,
-  },
-  sliderLabels: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  sliderLabelText: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.textSecondary,
+    marginBottom: theme.spacing.md,
   },
   categoryTitle: {
     fontSize: theme.fontSize.lg,
     fontWeight: '600',
     color: theme.colors.text,
-    marginTop: theme.spacing.md,
-    marginBottom: theme.spacing.md,
+  },
+  refreshButton: {
+    padding: theme.spacing.sm,
+  },
+  refreshText: {
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.primary,
+    fontWeight: '600',
   },
   cropCard: {
     backgroundColor: theme.colors.white,
@@ -213,11 +405,26 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
+  cropHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: theme.spacing.md,
+  },
   cropName: {
     fontSize: theme.fontSize.lg,
     fontWeight: 'bold',
     color: theme.colors.text,
-    marginBottom: theme.spacing.md,
+    flex: 1,
+  },
+  suitabilityBadge: {
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
+    borderRadius: theme.borderRadius.lg,
+  },
+  suitabilityText: {
+    fontSize: theme.fontSize.sm,
+    fontWeight: '600',
   },
   cropDetails: {
     marginBottom: theme.spacing.md,
@@ -240,5 +447,39 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.sm,
     color: theme.colors.textSecondary,
     fontStyle: 'italic',
+    lineHeight: 20,
+  },
+  emptyState: {
+    alignItems: 'center',
+    padding: theme.spacing.xl,
+  },
+  emptyText: {
+    fontSize: theme.fontSize.md,
+    color: theme.colors.textSecondary,
+    marginBottom: theme.spacing.md,
+  },
+  retryButton: {
+    backgroundColor: theme.colors.primary,
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
+    borderRadius: theme.borderRadius.md,
+  },
+  retryButtonText: {
+    color: theme.colors.white,
+    fontSize: theme.fontSize.md,
+    fontWeight: '600',
+  },
+  footer: {
+    marginTop: theme.spacing.lg,
+    padding: theme.spacing.md,
+    backgroundColor: theme.colors.white,
+    borderRadius: theme.borderRadius.md,
+    borderLeftWidth: 4,
+    borderLeftColor: theme.colors.primary,
+  },
+  footerText: {
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.textSecondary,
+    lineHeight: 20,
   },
 });

@@ -1,0 +1,16 @@
+# Core dependencies
+flask==3.0.0
+flask-cors==4.0.0
+python-dotenv==1.0.0
+requests==2.31.0
+
+# Audio processing
+openai-whisper==20231117
+gtts==2.5.0
+
+# Data processing (for CSV dataset)
+pandas==2.1.4
+numpy==1.26.2
+
+# Werkzeug for file handling
+werkzeug==3.0.1

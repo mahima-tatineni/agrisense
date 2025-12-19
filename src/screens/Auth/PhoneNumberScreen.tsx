@@ -19,6 +19,7 @@ const { width } = Dimensions.get('window');
 
 export default function PhoneNumberScreen() {
   const router = useRouter();
+  const { saveUserToStorage } = useAuthStore();
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -72,6 +73,20 @@ export default function PhoneNumberScreen() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSkip = async () => {
+    // Create a guest user for demo/testing purposes
+    const guestUser = {
+      id: `guest-${Date.now()}`,
+      phone: null,
+    };
+
+    // Save guest user to storage
+    await saveUserToStorage(guestUser);
+
+    // Navigate to the app
+    router.replace('/language');
   };
 
   return (
@@ -139,6 +154,16 @@ export default function PhoneNumberScreen() {
             <Text style={styles.infoText}>
               We'll send you a 6-digit verification code
             </Text>
+
+            {/* Skip Button */}
+            <TouchableOpacity
+              style={styles.skipButton}
+              onPress={handleSkip}
+              disabled={loading}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.skipButtonText}>Skip for now</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </ScrollView>
@@ -238,5 +263,15 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.sm,
     color: theme.colors.textSecondary,
     textAlign: 'center',
+  },
+  skipButton: {
+    marginTop: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    alignItems: 'center',
+  },
+  skipButtonText: {
+    fontSize: theme.fontSize.md,
+    color: theme.colors.textSecondary,
+    textDecorationLine: 'underline',
   },
 });

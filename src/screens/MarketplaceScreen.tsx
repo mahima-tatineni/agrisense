@@ -1,17 +1,23 @@
 import { Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold, useFonts } from '@expo-google-fonts/figtree';
 import { Feather } from '@expo/vector-icons';
-import React, { useEffect, useState } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-    ActivityIndicator,
-    FlatList,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View
 } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, {
+  FadeInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming
+} from 'react-native-reanimated';
 import { useAppStore } from '../store/appStore';
 
 interface Product {
@@ -38,6 +44,12 @@ export default function MarketplaceScreen() {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [sortOrder, setSortOrder] = useState<'low-high' | 'high-low'>('low-high');
   const [products, setProducts] = useState<Product[]>([]);
+  
+  // Scroll tracking for collapsible header
+  const scrollY = useRef(0);
+  const lastScrollY = useRef(0);
+  const headerTranslateY = useSharedValue(0);
+  const HEADER_HEIGHT = 220; // Approximate height of search section
 
   // Mock product data based on agricultural needs
   const mockProducts: Product[] = [
@@ -130,6 +142,34 @@ export default function MarketplaceScreen() {
 
   const recommendedCategories = getRecommendedProducts();
 
+  const handleScroll = (event: any) => {
+    const currentScrollY = event.nativeEvent.contentOffset.y;
+    const scrollDiff = currentScrollY - lastScrollY.current;
+
+    // Only start hiding after scrolling past the header
+    if (currentScrollY > 100) {
+      if (scrollDiff > 0 && currentScrollY > scrollY.current) {
+        // Scrolling down - hide header
+        headerTranslateY.value = withTiming(-HEADER_HEIGHT, { duration: 200 });
+      } else if (scrollDiff < 0) {
+        // Scrolling up - show header
+        headerTranslateY.value = withTiming(0, { duration: 200 });
+      }
+    } else {
+      // At top - always show header
+      headerTranslateY.value = withTiming(0, { duration: 200 });
+    }
+
+    scrollY.current = currentScrollY;
+    lastScrollY.current = currentScrollY;
+  };
+
+  const animatedHeaderStyle = useAnimatedStyle(() => {
+    return {
+      transform: [{ translateY: headerTranslateY.value }],
+    };
+  });
+
   const renderProduct = ({ item, index }: { item: Product; index: number }) => (
     <Animated.View
       entering={FadeInDown.delay(index * 50).duration(400)}
@@ -182,14 +222,8 @@ export default function MarketplaceScreen() {
       colors={['#fbfff6ff', '#dbffb5ff', '#72ae3eff']}
       style={styles.container}
     >
-      <ScrollView 
-        contentContainerStyle={styles.content}
-        stickyHeaderIndices={[1]}
-      >
-        {/* Header */}
-        <Text style={styles.header}>Marketplace</Text>
-
-        {/* Search and Filters - Sticky */}
+      {/* Fixed Header with Animation */}
+      <Animated.View style={[styles.fixedHeader, animatedHeaderStyle]}>
         <View style={styles.searchSection}>
           {/* Search Bar */}
           <View style={styles.searchBar}>
@@ -251,6 +285,18 @@ export default function MarketplaceScreen() {
             </Pressable>
           </View>
         </View>
+      </Animated.View>
+
+      <ScrollView 
+        contentContainerStyle={styles.content}
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
+      >
+        {/* Header */}
+        <Text style={styles.header}>Marketplace</Text>
+
+        {/* Spacer for fixed header */}
+        <View style={{ height: HEADER_HEIGHT }} />
 
         {/* Weather-based Recommendations */}
         {recommendedCategories.length > 0 && (
@@ -302,15 +348,25 @@ const styles = StyleSheet.create({
     color: '#1b211a',
     marginBottom: 20,
   },
+  fixedHeader: {
+    position: 'absolute',
+    top: 80,
+    left: 0,
+    right: 0,
+    zIndex: 1000,
+    backgroundColor: 'transparent',
+  },
   searchSection: {
-    backgroundColor: '#628141',
+    marginTop: 20,
     paddingBottom: 16,
+    padding: 20,
+
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#1b211a',
-    borderRadius: 12,
+    borderRadius: 24,
     paddingHorizontal: 16,
     paddingVertical: 12,
     marginBottom: 16,

@@ -4,6 +4,10 @@ flask-cors==4.0.0
 python-dotenv==1.0.0
 requests==2.31.0
 
+# AI/LLM
+google-genai
+groq
+
 # Audio processing
 openai-whisper==20231117
 gtts==2.5.0

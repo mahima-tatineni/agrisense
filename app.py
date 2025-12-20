@@ -48,15 +48,134 @@ whisper_model = whisper.load_model(WHISPER_MODEL)
 # Initialize GitHub Models API
 GITHUB_TOKEN = os.getenv('GITHUB_TOKEN')
 GITHUB_ENDPOINT = "https://models.github.ai/inference/chat/completions"
-GITHUB_MODEL = "ai21-labs/AI21-Jamba-1.5-Large"
+GITHUB_MODEL = "deepseek/DeepSeek-V3-0324"
+
+# Initialize Google Gemini API as fallback
+GEMINI_API_KEY = os.getenv('GEMINI_API_KEY')
+
+# Initialize Groq API as third fallback
+GROQ_API_KEY = os.getenv('GROQ_API_KEY')
 
 if not GITHUB_TOKEN:
-    logger.warning("GITHUB_TOKEN not set. Please set it in .env file")
+    logger.warning("GITHUB_TOKEN not set. Will use Gemini or Groq API if available")
 else:
     logger.info("GitHub Models API configured successfully")
 
+if not GEMINI_API_KEY:
+    logger.warning("GEMINI_API_KEY not set. Will use Groq API if available")
+else:
+    logger.info("Google Gemini API configured as fallback")
+
+if not GROQ_API_KEY or GROQ_API_KEY == 'your_groq_api_key_here':
+    logger.warning("GROQ_API_KEY not set. No third fallback available")
+else:
+    logger.info("Groq API configured as third fallback")
+
 # Get RapidAPI key for weather
 RAPIDAPI_KEY = os.getenv('RAPIDAPI_KEY')
+
+def call_ai_api(system_context, user_message, temperature=0.7, max_tokens=500):
+    """
+    Call AI API with fallback logic: GitHub Models -> Google Gemini -> Groq
+    Returns the AI response text or raises an exception
+    """
+    errors = []
+    
+    # Try GitHub Models first
+    if GITHUB_TOKEN:
+        try:
+            logger.info("🤖 [AI] Attempting GitHub Models API...")
+            headers = {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {GITHUB_TOKEN}"
+            }
+            
+            payload = {
+                "messages": [
+                    {"role": "system", "content": system_context},
+                    {"role": "user", "content": user_message}
+                ],
+                "temperature": temperature,
+                "top_p": 1.0,
+                "max_tokens": max_tokens,
+                "model": GITHUB_MODEL
+            }
+            
+            response = requests.post(GITHUB_ENDPOINT, headers=headers, json=payload, timeout=30)
+            response.raise_for_status()
+            
+            response_data = response.json()
+            response_text = response_data['choices'][0]['message']['content']
+            logger.info("✅ [AI] GitHub Models API successful")
+            return response_text
+            
+        except Exception as e:
+            error_msg = f"GitHub Models failed: {str(e)}"
+            logger.warning(f"⚠️ [AI] {error_msg}")
+            errors.append(error_msg)
+    
+    # Fallback to Google Gemini
+    if GEMINI_API_KEY:
+        try:
+            logger.info("🤖 [AI] Falling back to Google Gemini API...")
+            
+            # Use official Google GenAI SDK
+            from google import genai
+            
+            os.environ['GOOGLE_API_KEY'] = GEMINI_API_KEY
+            client = genai.Client()
+            
+            # Combine system context and user message for Gemini
+            combined_prompt = f"{system_context}\n\nUser: {user_message}\n\nAssistant:"
+            
+            response = client.models.generate_content(
+                model="gemini-2.0-flash-exp",
+                contents=combined_prompt
+            )
+            
+            response_text = response.text
+            logger.info("✅ [AI] Google Gemini API successful")
+            return response_text
+            
+        except Exception as e:
+            error_msg = f"Google Gemini failed: {str(e)}"
+            logger.error(f"❌ [AI] {error_msg}")
+            errors.append(error_msg)
+    
+    # Third fallback to Groq
+    if GROQ_API_KEY and GROQ_API_KEY != 'your_groq_api_key_here':
+        try:
+            logger.info("🤖 [AI] Falling back to Groq API...")
+            
+            from groq import Groq
+            
+            client = Groq(api_key=GROQ_API_KEY)
+            
+            # Combine system context and user message
+            messages = [
+                {"role": "system", "content": system_context},
+                {"role": "user", "content": user_message}
+            ]
+            
+            chat_completion = client.chat.completions.create(
+                messages=messages,
+                model="llama-3.3-70b-versatile",
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+            
+            response_text = chat_completion.choices[0].message.content
+            logger.info("✅ [AI] Groq API successful")
+            return response_text
+            
+        except Exception as e:
+            error_msg = f"Groq failed: {str(e)}"
+            logger.error(f"❌ [AI] {error_msg}")
+            errors.append(error_msg)
+    
+    # If all failed, raise an exception
+    error_summary = " | ".join(errors) if errors else "No AI API configured"
+    raise Exception(f"All AI APIs failed: {error_summary}")
 
 # Initialize KrishiMitra Agent
 krishi_agent = None
@@ -296,7 +415,7 @@ def process_audio():
         detected_language = result.get('language', 'unknown')
         logger.info(f"Transcription: {transcribed_text} (Language: {detected_language})")
         
-        # Step 2: Send to GitHub Models API for response
+        # Step 2: Send to AI API for response (with fallback)
         logger.info("Getting AI response...")
         
         # Farming assistant system prompt
@@ -318,29 +437,14 @@ Be empathetic and understanding of their challenges.
 Keep responses concise but informative (2-3 sentences max for audio).
 Always respond in the SAME language as the farmer's question."""
 
-        # Call GitHub Models API
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {GITHUB_TOKEN}"
-        }
+        user_message = f"Farmer's question (in {detected_language}): {transcribed_text}\n\nProvide your expert advice in {detected_language} language:"
         
-        payload = {
-            "messages": [
-                {"role": "system", "content": system_context},
-                {"role": "user", "content": f"Farmer's question (in {detected_language}): {transcribed_text}\n\nProvide your expert advice in {detected_language} language:"}
-            ],
-            "temperature": 0.7,
-            "top_p": 1.0,
-            "max_tokens": 500,
-            "model": GITHUB_MODEL
-        }
-        
-        api_response = requests.post(GITHUB_ENDPOINT, headers=headers, json=payload)
-        api_response.raise_for_status()
-        
-        response_data = api_response.json()
-        response_text = response_data['choices'][0]['message']['content']
-        logger.info(f"AI response: {response_text}")
+        try:
+            response_text = call_ai_api(system_context, user_message)
+            logger.info(f"AI response: {response_text}")
+        except Exception as e:
+            logger.error(f"❌ AI API error: {str(e)}")
+            response_text = "I apologize, but I'm having trouble connecting to my knowledge base right now. Please try again in a moment."
         
         # Step 3: Convert response to speech with gTTS
         logger.info("Converting response to speech...")
@@ -475,6 +579,122 @@ def query_agent():
         import traceback
         logger.error(f"❌ [QUERY] Traceback:\n{traceback.format_exc()}")
         return jsonify({'error': str(e)}), 500
+
+# ============================================
+# PLANT DISEASE DETECTION ENDPOINT
+# ============================================
+
+# Import PyTorch and model (lazy loading)
+plant_model = None
+plant_transform = None
+PLANT_DEVICE = None
+
+def load_plant_model():
+    """Load the plant disease detection model"""
+    global plant_model, plant_transform, PLANT_DEVICE
+    
+    if plant_model is not None:
+        return
+    
+    try:
+        import torch
+        from torchvision import transforms
+        from model import ResNet9
+        
+        logger.info("🌱 [PLANT] Loading plant disease detection model...")
+        
+        PLANT_DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        logger.info(f"🌱 [PLANT] Using device: {PLANT_DEVICE}")
+        
+        # Model configuration
+        NUM_CLASSES = 5
+        IN_CHANNELS = 3
+        MODEL_PATH = "model.pth"
+        
+        # Load model
+        plant_model = ResNet9(IN_CHANNELS, NUM_CLASSES)
+        plant_model.load_state_dict(torch.load(MODEL_PATH, map_location=PLANT_DEVICE))
+        plant_model.to(PLANT_DEVICE)
+        plant_model.eval()
+        
+        # Image preprocessing
+        plant_transform = transforms.Compose([
+            transforms.Resize((256, 256)),
+            transforms.ToTensor(),
+            transforms.Normalize(
+                mean=[0.485, 0.456, 0.406],
+                std=[0.229, 0.224, 0.225]
+            )
+        ])
+        
+        logger.info("✅ [PLANT] Model loaded successfully")
+        
+    except Exception as e:
+        logger.error(f"❌ [PLANT] Error loading model: {str(e)}")
+        raise
+
+@app.route('/predict', methods=['POST'])
+def predict_plant_disease():
+    """Predict plant disease from uploaded image"""
+    try:
+        logger.info("🌱 [PLANT] Received disease detection request")
+        
+        # Check if image is in request
+        if 'image' not in request.files:
+            logger.error("❌ [PLANT] No image provided")
+            return jsonify({"error": "No image provided"}), 400
+        
+        file = request.files['image']
+        
+        if file.filename == '':
+            logger.error("❌ [PLANT] Empty filename")
+            return jsonify({"error": "No image selected"}), 400
+        
+        # Load model if not already loaded
+        load_plant_model()
+        
+        # Process image
+        from PIL import Image
+        import torch
+        import io
+        
+        try:
+            image = Image.open(io.BytesIO(file.read())).convert("RGB")
+            logger.info(f"🌱 [PLANT] Image loaded: {image.size}")
+        except Exception as e:
+            logger.error(f"❌ [PLANT] Invalid image: {str(e)}")
+            return jsonify({"error": "Invalid image"}), 400
+        
+        # Transform and predict
+        x = plant_transform(image).unsqueeze(0).to(PLANT_DEVICE)
+        
+        with torch.no_grad():
+            logits = plant_model(x)
+            probs = torch.softmax(logits, dim=1)
+            confidence, pred = torch.max(probs, dim=1)
+        
+        # Class names
+        CLASS_NAMES = [
+            "Disease_A",
+            "Disease_B",
+            "Disease_C",
+            "Disease_D",
+            "Healthy"
+        ]
+        
+        result = {
+            "prediction": CLASS_NAMES[pred.item()],
+            "confidence": round(confidence.item(), 4)
+        }
+        
+        logger.info(f"✅ [PLANT] Prediction: {result['prediction']} ({result['confidence']*100:.1f}%)")
+        return jsonify(result), 200
+        
+    except Exception as e:
+        logger.error(f"❌ [PLANT] Error in prediction: {str(e)}")
+        import traceback
+        logger.error(f"❌ [PLANT] Traceback:\n{traceback.format_exc()}")
+        return jsonify({"error": str(e)}), 500
 
 if __name__ == '__main__':
     port = int(os.getenv('PORT', 5000))

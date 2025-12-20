@@ -3,6 +3,7 @@ KrishiMitra - Agricultural AI with CSV Dataset Integration (No LangChain Require
 """
 import json
 import logging
+import os
 import requests
 import pandas as pd
 from typing import Dict, Any, List, Optional
@@ -170,34 +171,108 @@ class KrishiMitraLangChain:
         self.rapidapi_key = rapidapi_key
         self.data_loader = AgritechDataLoader(csv_path)
         
-        # Initialize LLM (using GitHub Models API endpoint)
-        self.endpoint = "https://models.github.ai/inference/chat/completions"
-        self.model = "deepseek/DeepSeek-V3-0324"
+        # Initialize LLM endpoints
+        self.github_endpoint = "https://models.github.ai/inference/chat/completions"
+        self.github_model = "deepseek/DeepSeek-V3-0324"
+        self.gemini_endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+        
+        # Get Gemini and Groq API keys from environment
+        self.gemini_api_key = os.getenv('GEMINI_API_KEY')
+        self.groq_api_key = os.getenv('GROQ_API_KEY')
         
         logger.info("✅ KrishiMitra CSV agent initialized")
+        if self.gemini_api_key and self.gemini_api_key != 'your_gemini_api_key_here':
+            logger.info("✅ Gemini API fallback enabled")
+        if self.groq_api_key and self.groq_api_key != 'your_groq_api_key_here':
+            logger.info("✅ Groq API fallback enabled")
+        if not (self.gemini_api_key or self.groq_api_key):
+            logger.warning("⚠️ No fallback APIs configured")
     
     def _call_llm(self, prompt: str, max_tokens: int = 500) -> str:
-        """Call GitHub Models API"""
-        try:
-            headers = {
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.github_token}"
-            }
-            
-            payload = {
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.7,
-                "max_tokens": max_tokens,
-                "model": self.model
-            }
-            
-            response = requests.post(self.endpoint, headers=headers, json=payload, timeout=30)
-            response.raise_for_status()
-            
-            return response.json()['choices'][0]['message']['content']
-        except Exception as e:
-            logger.error(f"❌ LLM call failed: {str(e)}")
-            return "I'm having trouble processing your request. Please try again."
+        """Call LLM API with fallback: GitHub Models -> Google Gemini"""
+        errors = []
+        
+        # Try GitHub Models first
+        if self.github_token:
+            try:
+                logger.info("🤖 [LLM] Attempting GitHub Models API...")
+                headers = {
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {self.github_token}"
+                }
+                
+                payload = {
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0.7,
+                    "max_tokens": max_tokens,
+                    "model": self.github_model
+                }
+                
+                response = requests.post(self.github_endpoint, headers=headers, json=payload, timeout=30)
+                response.raise_for_status()
+                
+                result = response.json()['choices'][0]['message']['content']
+                logger.info("✅ [LLM] GitHub Models API successful")
+                return result
+                
+            except Exception as e:
+                error_msg = f"GitHub Models failed: {str(e)}"
+                logger.warning(f"⚠️ [LLM] {error_msg}")
+                errors.append(error_msg)
+        
+        # Fallback to Google Gemini
+        if self.gemini_api_key and self.gemini_api_key != 'your_gemini_api_key_here':
+            try:
+                logger.info("🤖 [LLM] Falling back to Google Gemini API...")
+                
+                # Use official Google GenAI SDK
+                from google import genai
+                
+                os.environ['GOOGLE_API_KEY'] = self.gemini_api_key
+                client = genai.Client()
+                
+                response = client.models.generate_content(
+                    model="gemini-2.0-flash-exp",
+                    contents=prompt
+                )
+                
+                result = response.text
+                logger.info("✅ [LLM] Google Gemini API successful")
+                return result
+                
+            except Exception as e:
+                error_msg = f"Google Gemini failed: {str(e)}"
+                logger.error(f"❌ [LLM] {error_msg}")
+                errors.append(error_msg)
+        
+        # Third fallback to Groq
+        if self.groq_api_key and self.groq_api_key != 'your_groq_api_key_here':
+            try:
+                logger.info("🤖 [LLM] Falling back to Groq API...")
+                
+                from groq import Groq
+                
+                client = Groq(api_key=self.groq_api_key)
+                
+                chat_completion = client.chat.completions.create(
+                    messages=[{"role": "user", "content": prompt}],
+                    model="llama-3.3-70b-versatile",
+                    max_tokens=max_tokens,
+                )
+                
+                result = chat_completion.choices[0].message.content
+                logger.info("✅ [LLM] Groq API successful")
+                return result
+                
+            except Exception as e:
+                error_msg = f"Groq failed: {str(e)}"
+                logger.error(f"❌ [LLM] {error_msg}")
+                errors.append(error_msg)
+        
+        # If all failed
+        error_summary = " | ".join(errors) if errors else "No LLM API configured"
+        logger.error(f"❌ [LLM] All APIs failed: {error_summary}")
+        return "I'm having trouble processing your request. Please try again."
     
     def _format_dataset_info(self, dataset_result: Dict) -> str:
         """Format dataset information for LLM prompt"""

@@ -4,25 +4,26 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
+    ActivityIndicator,
+    Alert,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
 } from 'react-native';
 import Animated, {
-  FadeInDown,
+    FadeInDown,
 } from 'react-native-reanimated';
 import { theme } from '../constants/theme';
 import { t } from '../i18n/translations';
 import {
-  fetchWeatherForecast,
-  getDailyForecast,
-  getDeviceLocation,
-  getWeatherData,
-  WeatherResponse
+    convertToLegacyFormat,
+    fetchWeatherForecast,
+    getDailyForecast,
+    getDeviceLocation,
+    getWeatherData,
+    WeatherResponse
 } from '../services/weatherService';
 import { useAppStore } from '../store/appStore';
 import { RiskAlert } from '../types';
@@ -77,8 +78,26 @@ export default function DashboardScreen() {
       setLoadingWeather(true);
       console.log('🌤️ [DASHBOARD] Fetching weather data...');
 
-      // Use cached location from store
-      const weather = await getWeatherData(cachedLocation);
+      // Check if we have cached location, if not try to get it
+      let location = cachedLocation;
+      
+      if (!location) {
+        console.log('📍 [DASHBOARD] No cached location, attempting to fetch...');
+        location = await getDeviceLocation();
+        
+        if (location) {
+          // Cache the location for future use
+          useAppStore.getState().setCachedLocation(location);
+          console.log('✅ [DASHBOARD] Location fetched and cached:', location);
+        } else {
+          console.warn('⚠️ [DASHBOARD] Could not get location, using default');
+        }
+      } else {
+        console.log('✅ [DASHBOARD] Using cached location:', cachedLocation);
+      }
+
+      // Use cached location from store (or newly fetched)
+      const weather = await getWeatherData(location);
 
       if (weather) {
         console.log('✅ [DASHBOARD] Weather data loaded:', weather);
@@ -94,9 +113,11 @@ export default function DashboardScreen() {
         if (location) {
           const forecast = await fetchWeatherForecast(location.latitude, location.longitude);
           if (forecast) {
-            setWeatherForecast(forecast);
+            // Convert Meteosource format to legacy format for risk analysis
+            const legacyForecast = convertToLegacyFormat(forecast);
+            setWeatherForecast(legacyForecast);
             // Generate risk alerts based on forecast
-            const risks = generateRiskAlerts(forecast);
+            const risks = generateRiskAlerts(legacyForecast);
             setRiskAlerts(risks);
           }
         }
@@ -132,6 +153,20 @@ export default function DashboardScreen() {
 
   const generateRiskAlerts = (forecast: WeatherResponse): RiskAlert[] => {
     const alerts: RiskAlert[] = [];
+    
+    // Check if forecast data exists
+    if (!forecast || !forecast.list || forecast.list.length === 0) {
+      console.warn('⚠️ [RISK] No forecast data available for risk analysis');
+      return [{
+        id: `info-${Date.now()}`,
+        type: 'weather',
+        severity: 'low',
+        message: 'Weather data unavailable',
+        action: 'Check back later for weather-based recommendations',
+        timestamp: new Date().toISOString(),
+      }];
+    }
+
     const dailyForecast = getDailyForecast(forecast);
 
     console.log('🔍 [RISK] Analyzing weather forecast for risks...');
@@ -191,30 +226,38 @@ export default function DashboardScreen() {
       });
     }
 
-    // Check for high humidity (pest risk)
-    const humidDays = forecast.list.filter(item => item.main.humidity > 80);
-    if (humidDays.length > 5) {
-      alerts.push({
-        id: `pest-${Date.now()}`,
-        type: 'pest',
-        severity: 'medium',
-        message: `High humidity conditions favorable for pests and diseases`,
-        action: 'Monitor crops for fungal diseases, inspect for pests, apply preventive treatments if needed',
-        timestamp: new Date().toISOString(),
-      });
+    // Check for high humidity (pest risk) - safely access list
+    try {
+      const humidDays = forecast.list.filter(item => item?.main?.humidity > 80);
+      if (humidDays.length > 5) {
+        alerts.push({
+          id: `pest-${Date.now()}`,
+          type: 'pest',
+          severity: 'medium',
+          message: `High humidity conditions favorable for pests and diseases`,
+          action: 'Monitor crops for fungal diseases, inspect for pests, apply preventive treatments if needed',
+          timestamp: new Date().toISOString(),
+        });
+      }
+    } catch (e) {
+      console.warn('⚠️ [RISK] Could not analyze humidity data');
     }
 
-    // Check for strong winds
-    const windyDays = forecast.list.filter(item => item.wind.speed > 10);
-    if (windyDays.length > 3) {
-      alerts.push({
-        id: `wind-${Date.now()}`,
-        type: 'weather',
-        severity: 'low',
-        message: `Strong winds expected in coming days`,
-        action: 'Secure loose structures, stake tall plants, delay spraying operations',
-        timestamp: new Date().toISOString(),
-      });
+    // Check for strong winds - safely access list
+    try {
+      const windyDays = forecast.list.filter(item => item?.wind?.speed > 10);
+      if (windyDays.length > 3) {
+        alerts.push({
+          id: `wind-${Date.now()}`,
+          type: 'weather',
+          severity: 'low',
+          message: `Strong winds expected in coming days`,
+          action: 'Secure loose structures, stake tall plants, delay spraying operations',
+          timestamp: new Date().toISOString(),
+        });
+      }
+    } catch (e) {
+      console.warn('⚠️ [RISK] Could not analyze wind data');
     }
 
     // If no specific risks, add a positive message

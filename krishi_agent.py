@@ -3,8 +3,10 @@ KrishiMitra - Agentic Agricultural Decision-Making AI
 """
 import json
 import logging
+import os
 import requests
 from typing import Dict, Any, List, Optional
+from groq import Groq
 
 logger = logging.getLogger(__name__)
 
@@ -327,27 +329,105 @@ class KrishiMitraSimple:
     def __init__(self, api_key: str, rapidapi_key: str = None):
         self.api_key = api_key
         self.rapidapi_key = rapidapi_key
-        self.endpoint = "https://models.github.ai/inference/chat/completions"
-        self.model = "deepseek/DeepSeek-V3-0324"
+        self.github_endpoint = "https://models.github.ai/inference/chat/completions"
+        self.github_model = "deepseek/DeepSeek-V3-0324"
+        self.gemini_endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+        
+        # Get Gemini and Groq API keys from environment
+        self.gemini_api_key = os.getenv('GEMINI_API_KEY')
+        self.groq_api_key = os.getenv('GROQ_API_KEY')
+        
+        logger.info("✅ KrishiMitra simple agent initialized")
+        if self.gemini_api_key and self.gemini_api_key != 'your_gemini_api_key_here':
+            logger.info("✅ Gemini API fallback enabled")
+        if self.groq_api_key and self.groq_api_key != 'your_groq_api_key_here':
+            logger.info("✅ Groq API fallback enabled")
     
     def _call_api(self, prompt: str, max_tokens: int = 300) -> str:
-        """Call GitHub Models API"""
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {self.api_key}"
-        }
+        """Call LLM API with fallback: GitHub Models -> Google Gemini"""
+        errors = []
         
-        payload = {
-            "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0.7,
-            "max_tokens": max_tokens,
-            "model": self.model
-        }
+        # Try GitHub Models first
+        if self.api_key:
+            try:
+                logger.info("🤖 [API] Attempting GitHub Models API...")
+                headers = {
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {self.api_key}"
+                }
+                
+                payload = {
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0.7,
+                    "max_tokens": max_tokens,
+                    "model": self.github_model
+                }
+                
+                response = requests.post(self.github_endpoint, headers=headers, json=payload, timeout=30)
+                response.raise_for_status()
+                
+                result = response.json()['choices'][0]['message']['content']
+                logger.info("✅ [API] GitHub Models API successful")
+                return result
+                
+            except Exception as e:
+                error_msg = f"GitHub Models failed: {str(e)}"
+                logger.warning(f"⚠️ [API] {error_msg}")
+                errors.append(error_msg)
         
-        response = requests.post(self.endpoint, headers=headers, json=payload)
-        response.raise_for_status()
+        # Fallback to Google Gemini
+        if self.gemini_api_key and self.gemini_api_key != 'your_gemini_api_key_here':
+            try:
+                logger.info("🤖 [API] Falling back to Google Gemini API...")
+                
+                # Use official Google GenAI SDK
+                from google import genai
+                
+                os.environ['GOOGLE_API_KEY'] = self.gemini_api_key
+                client = genai.Client()
+                
+                response = client.models.generate_content(
+                    model="gemini-2.0-flash-exp",
+                    contents=prompt
+                )
+                
+                result = response.text
+                logger.info("✅ [API] Google Gemini API successful")
+                return result
+                
+            except Exception as e:
+                error_msg = f"Google Gemini failed: {str(e)}"
+                logger.error(f"❌ [API] {error_msg}")
+                errors.append(error_msg)
         
-        return response.json()['choices'][0]['message']['content']
+        # Third fallback to Groq
+        if self.groq_api_key and self.groq_api_key != 'your_groq_api_key_here':
+            try:
+                logger.info("🤖 [API] Falling back to Groq API...")
+                
+                from groq import Groq
+                
+                client = Groq(api_key=self.groq_api_key)
+                
+                chat_completion = client.chat.completions.create(
+                    messages=[{"role": "user", "content": prompt}],
+                    model="llama-3.3-70b-versatile",
+                    max_tokens=max_tokens,
+                )
+                
+                result = chat_completion.choices[0].message.content
+                logger.info("✅ [API] Groq API successful")
+                return result
+                
+            except Exception as e:
+                error_msg = f"Groq failed: {str(e)}"
+                logger.error(f"❌ [API] {error_msg}")
+                errors.append(error_msg)
+        
+        # If all failed
+        error_summary = " | ".join(errors) if errors else "No API configured"
+        logger.error(f"❌ [API] All APIs failed: {error_summary}")
+        raise Exception(f"All AI APIs failed: {error_summary}")
     
     def process_query(self, user_query: str, farm_state: Dict[str, Any], language: str = "en") -> Dict[str, Any]:
         """Process query with direct tool usage"""

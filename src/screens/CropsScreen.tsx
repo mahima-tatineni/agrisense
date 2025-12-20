@@ -1,9 +1,11 @@
+import { Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold, useFonts } from '@expo-google-fonts/figtree';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { API_CONFIG } from '../config/api';
-import { theme } from '../constants/theme';
 import { t } from '../i18n/translations';
 import { useAppStore } from '../store/appStore';
 
@@ -36,6 +38,11 @@ export default function CropsScreen() {
   const [loading, setLoading] = useState(true);
   const [datasetResult, setDatasetResult] = useState<DatasetResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [fontsLoaded] = useFonts({
+    Figtree_400Regular,
+    Figtree_600SemiBold,
+    Figtree_700Bold,
+  });
 
   useEffect(() => {
     fetchRecommendations();
@@ -130,26 +137,27 @@ export default function CropsScreen() {
   const getSuitabilityColor = (suitability: string) => {
     switch (suitability.toLowerCase()) {
       case 'high':
-        return theme.colors.success;
+        return '#248143';
       case 'medium':
-        return theme.colors.warning;
+        return '#ffec19';
       case 'low':
-        return theme.colors.error;
+        return '#d03f3f';
       default:
-        return theme.colors.textSecondary;
+        return '#8bae66';
     }
   };
 
   const getSuitabilityIcon = (suitability: string) => {
+    const color = getSuitabilityColor(suitability);
     switch (suitability.toLowerCase()) {
       case 'high':
-        return '🌟';
+        return <Feather name="check-circle" size={16} color={color} />;
       case 'medium':
-        return '⚖️';
+        return <Feather name="alert-circle" size={16} color={color} />;
       case 'low':
-        return '⚠️';
+        return <Feather name="x-circle" size={16} color={color} />;
       default:
-        return '📊';
+        return <Feather name="info" size={16} color={color} />;
     }
   };
 
@@ -161,10 +169,13 @@ export default function CropsScreen() {
     >
       <View style={styles.cropHeader}>
         <Text style={styles.cropName}>{crop.crop}</Text>
-        <View style={[styles.suitabilityBadge, { backgroundColor: getSuitabilityColor(crop.suitability) + '20' }]}>
-          <Text style={[styles.suitabilityText, { color: getSuitabilityColor(crop.suitability) }]}>
-            {getSuitabilityIcon(crop.suitability)} {crop.suitability}
-          </Text>
+        <View style={[styles.suitabilityBadge, { backgroundColor: getSuitabilityColor(crop.suitability) + '30' }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            {getSuitabilityIcon(crop.suitability)}
+            <Text style={[styles.suitabilityText, { color: getSuitabilityColor(crop.suitability) }]}>
+              {crop.suitability}
+            </Text>
+          </View>
         </View>
       </View>
       
@@ -186,33 +197,42 @@ export default function CropsScreen() {
 
     return (
       <Animated.View entering={FadeInDown.duration(400)} style={styles.soilCard}>
-        <Text style={styles.soilTitle}>📊 Soil & Climate Analysis</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+          <MaterialCommunityIcons name="chart-bar" size={24} color="#ebd5ab" style={{ marginRight: 8 }} />
+          <Text style={styles.soilTitle}>Soil & Climate Analysis</Text>
+        </View>
         <Text style={styles.soilSubtitle}>
           Based on {datasetResult.data_points} data points from your region
         </Text>
         
         <View style={styles.soilGrid}>
           <View style={styles.soilItem}>
+            <Feather name="droplet" size={16} color="#8bae66" style={{ marginBottom: 4 }} />
             <Text style={styles.soilLabel}>pH Level</Text>
             <Text style={styles.soilValue}>{soil.avg_pH}</Text>
           </View>
           <View style={styles.soilItem}>
+            <Feather name="thermometer" size={16} color="#8bae66" style={{ marginBottom: 4 }} />
             <Text style={styles.soilLabel}>Temperature</Text>
             <Text style={styles.soilValue}>{soil.avg_temperature}°C</Text>
           </View>
           <View style={styles.soilItem}>
+            <Feather name="cloud-rain" size={16} color="#8bae66" style={{ marginBottom: 4 }} />
             <Text style={styles.soilLabel}>Rainfall</Text>
             <Text style={styles.soilValue}>{soil.avg_rainfall} mm</Text>
           </View>
           <View style={styles.soilItem}>
+            <MaterialCommunityIcons name="water-percent" size={16} color="#8bae66" style={{ marginBottom: 4 }} />
             <Text style={styles.soilLabel}>Humidity</Text>
             <Text style={styles.soilValue}>{soil.avg_humidity}%</Text>
           </View>
           <View style={styles.soilItem}>
+            <MaterialCommunityIcons name="leaf" size={16} color="#8bae66" style={{ marginBottom: 4 }} />
             <Text style={styles.soilLabel}>Nitrogen</Text>
             <Text style={styles.soilValue}>{soil.avg_nitrogen} mg/kg</Text>
           </View>
           <View style={styles.soilItem}>
+            <MaterialCommunityIcons name="flask" size={16} color="#8bae66" style={{ marginBottom: 4 }} />
             <Text style={styles.soilLabel}>Phosphorus</Text>
             <Text style={styles.soilValue}>{soil.avg_phosphorus} mg/kg</Text>
           </View>
@@ -221,41 +241,52 @@ export default function CropsScreen() {
     );
   };
 
-  if (loading) {
+  if (loading || !fontsLoaded) {
     return (
-      <View style={styles.container}>
+      <LinearGradient
+        colors={['#fbfff6ff', '#dbffb5ff', '#72ae3eff']}
+        style={styles.container}
+      >
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
+          <ActivityIndicator size="large" color="#ebd5ab" />
           <Text style={styles.loadingText}>Analyzing soil and climate data...</Text>
         </View>
-      </View>
+      </LinearGradient>
     );
   }
 
   return (
-    <View style={styles.container}>
+    <LinearGradient
+      colors={['#fbfff6ff', '#dbffb5ff', '#72ae3eff']}
+      style={styles.container}
+    >
       <ScrollView contentContainerStyle={styles.content}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backText}>← Back</Text>
-        </TouchableOpacity>
-
         <Text style={styles.header}>{t('crop_recommendations', language)}</Text>
-        <Text style={styles.location}>
-          📍 {datasetResult?.location || `${farmProfile?.location.district}, ${farmProfile?.location.state}`}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 20 }}>
+          <Feather name="map-pin" size={16} color="#1b211a" style={{ marginRight: 4 }} />
+          <Text style={styles.location}>
+            {datasetResult?.location || `${farmProfile?.location.district}, ${farmProfile?.location.state}`}
+          </Text>
+        </View>
 
         {error && (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorText}>⚠️ {error}</Text>
-          </View>
+          <Animated.View entering={FadeInDown.duration(400)} style={styles.errorBanner}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Feather name="alert-triangle" size={20} color="#ffec19" style={{ marginRight: 8 }} />
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          </Animated.View>
         )}
 
         {renderSoilInfo()}
 
         <View style={styles.recommendationsHeader}>
-          <Text style={styles.categoryTitle}>🌾 Recommended Crops</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <MaterialCommunityIcons name="sprout" size={24} color="#1b211a" style={{ marginRight: 8 }} />
+            <Text style={styles.categoryTitle}>Recommended Crops</Text>
+          </View>
           <TouchableOpacity onPress={fetchRecommendations} style={styles.refreshButton}>
-            <Text style={styles.refreshText}>🔄 Refresh</Text>
+            <Feather name="refresh-cw" size={20} color="#1b211a" />
           </TouchableOpacity>
         </View>
 
@@ -263,6 +294,7 @@ export default function CropsScreen() {
           datasetResult.recommendations.map((crop, index) => renderCropCard(crop, index))
         ) : (
           <View style={styles.emptyState}>
+            <Feather name="inbox" size={48} color="#8bae66" style={{ marginBottom: 16 }} />
             <Text style={styles.emptyText}>No recommendations available</Text>
             <TouchableOpacity onPress={fetchRecommendations} style={styles.retryButton}>
               <Text style={styles.retryButtonText}>Try Again</Text>
@@ -271,22 +303,24 @@ export default function CropsScreen() {
         )}
 
         <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            💡 Recommendations based on real agricultural data from your region
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Feather name="info" size={16} color="#8bae66" style={{ marginRight: 8 }} />
+            <Text style={styles.footerText}>
+              Recommendations based on real agricultural data from your region
+            </Text>
+          </View>
         </View>
       </ScrollView>
-    </View>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: theme.colors.background,
   },
   content: {
-    padding: theme.spacing.md,
+    padding: 20,
     paddingTop: 60,
   },
   loadingContainer: {
@@ -295,63 +329,68 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingText: {
-    marginTop: theme.spacing.md,
-    fontSize: theme.fontSize.md,
-    color: theme.colors.textSecondary,
+    marginTop: 16,
+    fontSize: 14,
+    fontFamily: 'Figtree_400Regular',
+    color: '#ebd5ab',
   },
   backButton: {
-    marginBottom: theme.spacing.md,
+    marginBottom: 16,
   },
   backText: {
-    fontSize: theme.fontSize.md,
-    color: theme.colors.primary,
-    fontWeight: '600',
+    fontSize: 16,
+    fontFamily: 'Figtree_600SemiBold',
+    color: '#1b211a',
   },
   header: {
-    fontSize: theme.fontSize.xxl,
+    fontSize: 32,
     fontWeight: 'bold',
-    color: theme.colors.primaryDark,
-    marginBottom: theme.spacing.xs,
+    fontFamily: 'Figtree_700Bold',
+    color: '#1b211a',
+    marginBottom: 8,
   },
   location: {
-    fontSize: theme.fontSize.md,
-    color: theme.colors.primary,
-    marginBottom: theme.spacing.lg,
-    fontWeight: '500',
+    fontSize: 14,
+    fontFamily: 'Figtree_400Regular',
+    color: '#1b211a',
+    marginBottom: 20,
   },
   errorBanner: {
-    backgroundColor: '#FFF3CD',
-    padding: theme.spacing.md,
-    borderRadius: theme.borderRadius.md,
-    marginBottom: theme.spacing.md,
+    backgroundColor: '#1b211a',
+    padding: 16,
+    borderRadius: 20,
+    marginBottom: 14,
     borderLeftWidth: 4,
-    borderLeftColor: theme.colors.warning,
+    borderLeftColor: '#ffec19',
   },
   errorText: {
-    fontSize: theme.fontSize.sm,
-    color: '#856404',
+    fontSize: 13,
+    fontFamily: 'Figtree_400Regular',
+    color: '#ebd5ab',
   },
   soilCard: {
-    backgroundColor: theme.colors.white,
-    borderRadius: theme.borderRadius.md,
-    padding: theme.spacing.lg,
-    marginBottom: theme.spacing.lg,
+    backgroundColor: '#1b211a',
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 14,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 4,
   },
   soilTitle: {
-    fontSize: theme.fontSize.lg,
+    fontSize: 24,
     fontWeight: 'bold',
-    color: theme.colors.text,
-    marginBottom: theme.spacing.xs,
+    fontFamily: 'Figtree_700Bold',
+    color: '#ebd5ab',
+    marginBottom: 4,
   },
   soilSubtitle: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.textSecondary,
-    marginBottom: theme.spacing.md,
+    fontSize: 13,
+    fontFamily: 'Figtree_400Regular',
+    color: '#8bae66',
+    marginBottom: 16,
   },
   soilGrid: {
     flexDirection: 'row',
@@ -360,126 +399,141 @@ const styles = StyleSheet.create({
   },
   soilItem: {
     width: '48%',
-    backgroundColor: theme.colors.background,
-    padding: theme.spacing.md,
-    borderRadius: theme.borderRadius.sm,
-    marginBottom: theme.spacing.sm,
+    backgroundColor: 'rgba(139, 174, 102, 0.1)',
+    padding: 12,
+    borderRadius: 12,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#8bae66',
   },
   soilLabel: {
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.textSecondary,
-    marginBottom: theme.spacing.xs,
+    fontSize: 11,
+    fontFamily: 'Figtree_400Regular',
+    color: '#8bae66',
+    marginBottom: 4,
   },
   soilValue: {
-    fontSize: theme.fontSize.lg,
+    fontSize: 18,
     fontWeight: 'bold',
-    color: theme.colors.primary,
+    fontFamily: 'Figtree_700Bold',
+    color: '#ebd5ab',
   },
   recommendationsHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: theme.spacing.md,
+    marginBottom: 14,
   },
   categoryTitle: {
-    fontSize: theme.fontSize.lg,
+    fontSize: 20,
     fontWeight: '600',
-    color: theme.colors.text,
+    fontFamily: 'Figtree_600SemiBold',
+    color: '#1b211a',
   },
   refreshButton: {
-    padding: theme.spacing.sm,
+    padding: 8,
   },
   refreshText: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.primary,
-    fontWeight: '600',
+    fontSize: 14,
+    fontFamily: 'Figtree_600SemiBold',
+    color: '#1b211a',
   },
   cropCard: {
-    backgroundColor: theme.colors.white,
-    borderRadius: theme.borderRadius.md,
-    padding: theme.spacing.lg,
-    marginBottom: theme.spacing.md,
+    backgroundColor: '#1b211a',
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 14,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 4,
   },
   cropHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: theme.spacing.md,
+    marginBottom: 16,
   },
   cropName: {
-    fontSize: theme.fontSize.lg,
+    fontSize: 24,
     fontWeight: 'bold',
-    color: theme.colors.text,
+    fontFamily: 'Figtree_700Bold',
+    color: '#ebd5ab',
     flex: 1,
   },
   suitabilityBadge: {
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs,
-    borderRadius: theme.borderRadius.lg,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
   },
   suitabilityText: {
-    fontSize: theme.fontSize.sm,
+    fontSize: 13,
     fontWeight: '600',
+    fontFamily: 'Figtree_600SemiBold',
   },
   cropDetails: {
-    marginBottom: theme.spacing.md,
+    marginBottom: 12,
   },
   detailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: theme.spacing.xs,
+    marginBottom: 8,
   },
   detailLabel: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.textSecondary,
+    fontSize: 13,
+    fontFamily: 'Figtree_400Regular',
+    color: '#8bae66',
   },
   detailValue: {
-    fontSize: theme.fontSize.sm,
+    fontSize: 14,
     fontWeight: '600',
-    color: theme.colors.text,
+    fontFamily: 'Figtree_600SemiBold',
+    color: '#ebd5ab',
   },
   reasoning: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.textSecondary,
-    fontStyle: 'italic',
+    fontSize: 13,
+    fontFamily: 'Figtree_400Regular',
+    color: '#8bae66',
     lineHeight: 20,
   },
   emptyState: {
     alignItems: 'center',
-    padding: theme.spacing.xl,
+    padding: 40,
+    backgroundColor: '#1b211a',
+    borderRadius: 20,
+    marginBottom: 14,
   },
   emptyText: {
-    fontSize: theme.fontSize.md,
-    color: theme.colors.textSecondary,
-    marginBottom: theme.spacing.md,
+    fontSize: 16,
+    fontFamily: 'Figtree_400Regular',
+    color: '#ebd5ab',
+    marginBottom: 16,
   },
   retryButton: {
-    backgroundColor: theme.colors.primary,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
-    borderRadius: theme.borderRadius.md,
+    backgroundColor: '#8bae66',
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 12,
   },
   retryButtonText: {
-    color: theme.colors.white,
-    fontSize: theme.fontSize.md,
+    color: '#1b211a',
+    fontSize: 14,
     fontWeight: '600',
+    fontFamily: 'Figtree_600SemiBold',
   },
   footer: {
-    marginTop: theme.spacing.lg,
-    padding: theme.spacing.md,
-    backgroundColor: theme.colors.white,
-    borderRadius: theme.borderRadius.md,
+    marginTop: 20,
+    padding: 16,
+    backgroundColor: '#1b211a',
+    borderRadius: 20,
     borderLeftWidth: 4,
-    borderLeftColor: theme.colors.primary,
+    borderLeftColor: '#8bae66',
   },
   footerText: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.textSecondary,
+    fontSize: 13,
+    fontFamily: 'Figtree_400Regular',
+    color: '#ebd5ab',
     lineHeight: 20,
   },
 });

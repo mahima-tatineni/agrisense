@@ -32,13 +32,14 @@ export default function RootLayout() {
     if (loading) return;
 
     const inAuthGroup = segments[0] === 'auth';
+    const inTabsGroup = segments[0] === '(tabs)';
 
     if (!user && !inAuthGroup) {
       // User not logged in, redirect to auth
       router.replace('/auth/phone');
     } else if (user && inAuthGroup) {
-      // User logged in but in auth screens, redirect to app
-      router.replace('/');
+      // User logged in but in auth screens, redirect to tabs
+      router.replace('/(tabs)');
     }
   }, [user, loading, segments]);
 
@@ -51,14 +52,9 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="auth/phone" />
         <Stack.Screen name="auth/verify-otp" />
-        <Stack.Screen name="index" />
         <Stack.Screen name="language" />
         <Stack.Screen name="location" />
-        <Stack.Screen name="dashboard" />
-        <Stack.Screen name="crops" />
-        <Stack.Screen name="plan" />
-        <Stack.Screen name="chat" />
-        <Stack.Screen name="simulator" />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="calendar" />
         <Stack.Screen name="profile" />
       </Stack>

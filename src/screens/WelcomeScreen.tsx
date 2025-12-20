@@ -94,7 +94,10 @@ export default function WelcomeScreen() {
   });
 
   return (
-    <View style={styles.container}>
+    <LinearGradient
+      colors={['#fbfff6ff', '#dbffb5ff', '#72ae3eff']}
+      style={styles.container}
+    >
       <ImageBackground
         source={require('../../landing.jpg')}
         style={styles.backgroundImage}
@@ -129,14 +132,13 @@ export default function WelcomeScreen() {
           </Animated.View>
         </Animated.View>
       </ImageBackground>
-    </View>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: theme.colors.background,
   },
   backgroundImage: {
     flex: 1,

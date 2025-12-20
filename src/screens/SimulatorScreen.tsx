@@ -1,3 +1,5 @@
+import { Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold, useFonts } from '@expo-google-fonts/figtree';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
@@ -58,6 +60,11 @@ const sliderStyles = StyleSheet.create({
 export default function SimulatorScreen() {
   const router = useRouter();
   const { language, farmProfile, weatherData } = useAppStore();
+  const [fontsLoaded] = useFonts({
+    Figtree_400Regular,
+    Figtree_600SemiBold,
+    Figtree_700Bold,
+  });
   
   // Slider states - initialized with current/default values
   const [temperature, setTemperature] = useState(28);
@@ -165,23 +172,23 @@ export default function SimulatorScreen() {
   };
 
   const getWeatherIcon = (value: number, base: number) => {
-    if (value > base + 2) return '🔥';
-    if (value < base - 2) return '❄️';
-    return '🌤️';
+    if (value > base + 2) return <Feather name="sun" size={16} color="#d03f3f" />;
+    if (value < base - 2) return <Feather name="cloud-snow" size={16} color="#248143" />;
+    return <Feather name="cloud" size={16} color="#8bae66" />;
   };
 
   const getRainIcon = (value: number) => {
-    if (value < 50) return '☀️';
-    if (value < 100) return '🌤️';
-    if (value < 150) return '🌧️';
-    return '⛈️';
+    if (value < 50) return <Feather name="sun" size={16} color="#ffec19" />;
+    if (value < 100) return <Feather name="cloud" size={16} color="#8bae66" />;
+    if (value < 150) return <Feather name="cloud-rain" size={16} color="#248143" />;
+    return <Feather name="cloud-lightning" size={16} color="#d03f3f" />;
   };
 
   const getWaterIcon = (value: number) => {
-    if (value < 25) return '🏜️';
-    if (value < 50) return '💧';
-    if (value < 75) return '💦';
-    return '🌊';
+    if (value < 25) return <MaterialCommunityIcons name="water-off" size={16} color="#d03f3f" />;
+    if (value < 50) return <Feather name="droplet" size={16} color="#ffec19" />;
+    if (value < 75) return <MaterialCommunityIcons name="water" size={16} color="#248143" />;
+    return <MaterialCommunityIcons name="waves" size={16} color="#248143" />;
   };
 
   const resetToDefaults = () => {
@@ -192,36 +199,55 @@ export default function SimulatorScreen() {
     setResult(null);
   };
 
-  return (
-    <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backText}>← Back</Text>
-        </TouchableOpacity>
+  if (!fontsLoaded) {
+    return (
+      <LinearGradient
+        colors={['#fbfff6ff', '#dbffb5ff', '#72ae3eff']}
+        style={styles.container}
+      >
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#ebd5ab" />
+        </View>
+      </LinearGradient>
+    );
+  }
 
+  return (
+    <LinearGradient
+      colors={['#fbfff6ff', '#dbffb5ff', '#72ae3eff']}
+      style={styles.container}
+    >
+      <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.header}>What-If Analysis</Text>
         <Text style={styles.subtitle}>
           Adjust conditions to see crop recommendations
         </Text>
-        <Text style={styles.location}>
-          📍 {farmProfile?.location.district}, {farmProfile?.location.state}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 20 }}>
+          <Feather name="map-pin" size={16} color="#1b211a" style={{ marginRight: 4 }} />
+          <Text style={styles.location}>
+            {farmProfile?.location.district}, {farmProfile?.location.state}
+          </Text>
+        </View>
 
         {/* Sliders Card */}
         <Animated.View entering={FadeInDown.duration(400)} style={styles.slidersCard}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Adjust Conditions</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <MaterialCommunityIcons name="tune" size={24} color="#ebd5ab" style={{ marginRight: 8 }} />
+              <Text style={styles.cardTitle}>Adjust Conditions</Text>
+            </View>
             <TouchableOpacity onPress={resetToDefaults} style={styles.resetButton}>
-              <Text style={styles.resetText}>🔄 Reset</Text>
+              <Feather name="rotate-ccw" size={20} color="#8bae66" />
             </TouchableOpacity>
           </View>
 
           {/* Temperature Slider */}
           <View style={styles.sliderContainer}>
             <View style={styles.sliderHeader}>
-              <Text style={styles.sliderLabel}>
-                {getWeatherIcon(temperature, baseTemperature)} Temperature
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {getWeatherIcon(temperature, baseTemperature)}
+                <Text style={styles.sliderLabel}>Temperature</Text>
+              </View>
               <View style={styles.valueContainer}>
                 <Text style={styles.sliderValue}>{temperature}°C</Text>
                 {temperature !== baseTemperature && (
@@ -251,9 +277,10 @@ export default function SimulatorScreen() {
           {/* Rainfall Slider */}
           <View style={styles.sliderContainer}>
             <View style={styles.sliderHeader}>
-              <Text style={styles.sliderLabel}>
-                {getRainIcon(rainfall)} Rainfall
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {getRainIcon(rainfall)}
+                <Text style={styles.sliderLabel}>Rainfall</Text>
+              </View>
               <View style={styles.valueContainer}>
                 <Text style={styles.sliderValue}>{rainfall}mm</Text>
                 {rainfall !== baseRainfall && (
@@ -283,9 +310,10 @@ export default function SimulatorScreen() {
           {/* Water Availability Slider */}
           <View style={styles.sliderContainer}>
             <View style={styles.sliderHeader}>
-              <Text style={styles.sliderLabel}>
-                {getWaterIcon(waterAvailability)} Water Availability
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {getWaterIcon(waterAvailability)}
+                <Text style={styles.sliderLabel}>Water Availability</Text>
+              </View>
               <Text style={styles.sliderValue}>{getWaterLevel(waterAvailability)}</Text>
             </View>
             <SimpleSlider
@@ -307,7 +335,10 @@ export default function SimulatorScreen() {
           {/* Humidity Slider */}
           <View style={styles.sliderContainer}>
             <View style={styles.sliderHeader}>
-              <Text style={styles.sliderLabel}>💨 Humidity</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <MaterialCommunityIcons name="water-percent" size={16} color="#8bae66" />
+                <Text style={styles.sliderLabel}>Humidity</Text>
+              </View>
               <View style={styles.valueContainer}>
                 <Text style={styles.sliderValue}>{humidity}%</Text>
                 {humidity !== baseHumidity && (
@@ -341,9 +372,12 @@ export default function SimulatorScreen() {
             disabled={loading}
           >
             {loading ? (
-              <ActivityIndicator color={theme.colors.white} />
+              <ActivityIndicator color="#1b211a" />
             ) : (
-              <Text style={styles.buttonText}>🔬 Run Simulation</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <MaterialCommunityIcons name="flask" size={20} color="#1b211a" />
+                <Text style={styles.buttonText}>Run Simulation</Text>
+              </View>
             )}
           </TouchableOpacity>
         </Animated.View>
@@ -351,32 +385,50 @@ export default function SimulatorScreen() {
         {/* Results Card */}
         {result && (
           <Animated.View entering={FadeInDown.duration(400)} style={styles.resultCard}>
-            <Text style={styles.resultTitle}>📊 Simulation Results</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}>
+              <MaterialCommunityIcons name="chart-bar" size={24} color="#ebd5ab" style={{ marginRight: 8 }} />
+              <Text style={styles.resultTitle}>Simulation Results</Text>
+            </View>
 
             {/* Conditions Summary */}
             <View style={styles.conditionsBox}>
               <Text style={styles.conditionsTitle}>Simulated Conditions:</Text>
               <View style={styles.conditionRow}>
-                <Text style={styles.conditionLabel}>🌡️ Temperature:</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Feather name="thermometer" size={14} color="#8bae66" />
+                  <Text style={styles.conditionLabel}>Temperature:</Text>
+                </View>
                 <Text style={styles.conditionValue}>{result.conditions.temperature}°C</Text>
               </View>
               <View style={styles.conditionRow}>
-                <Text style={styles.conditionLabel}>🌧️ Rainfall:</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Feather name="cloud-rain" size={14} color="#8bae66" />
+                  <Text style={styles.conditionLabel}>Rainfall:</Text>
+                </View>
                 <Text style={styles.conditionValue}>{result.conditions.rainfall}mm</Text>
               </View>
               <View style={styles.conditionRow}>
-                <Text style={styles.conditionLabel}>💧 Water:</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Feather name="droplet" size={14} color="#8bae66" />
+                  <Text style={styles.conditionLabel}>Water:</Text>
+                </View>
                 <Text style={styles.conditionValue}>{result.conditions.waterAvailability}</Text>
               </View>
               <View style={styles.conditionRow}>
-                <Text style={styles.conditionLabel}>💨 Humidity:</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <MaterialCommunityIcons name="water-percent" size={14} color="#8bae66" />
+                  <Text style={styles.conditionLabel}>Humidity:</Text>
+                </View>
                 <Text style={styles.conditionValue}>{result.conditions.humidity}%</Text>
               </View>
             </View>
 
             {/* AI Recommendations */}
             <View style={styles.recommendationsBox}>
-              <Text style={styles.recommendationsTitle}>🌾 Recommendations:</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                <MaterialCommunityIcons name="sprout" size={20} color="#248143" style={{ marginRight: 8 }} />
+                <Text style={styles.recommendationsTitle}>Recommendations:</Text>
+              </View>
               <Text style={styles.recommendationsText}>{result.explanation}</Text>
             </View>
 
@@ -388,9 +440,15 @@ export default function SimulatorScreen() {
                   <View key={index} style={styles.cropItem}>
                     <View style={styles.cropHeader}>
                       <Text style={styles.cropName}>{crop.crop}</Text>
-                      <Text style={styles.cropSuitability}>
-                        {crop.suitability === 'High' ? '🌟' : crop.suitability === 'Medium' ? '⚖️' : 'ℹ️'}
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        {crop.suitability === 'High' ? (
+                          <Feather name="check-circle" size={16} color="#248143" />
+                        ) : crop.suitability === 'Medium' ? (
+                          <Feather name="alert-circle" size={16} color="#ffec19" />
+                        ) : (
+                          <Feather name="info" size={16} color="#8bae66" />
+                        )}
+                      </View>
                     </View>
                     <Text style={styles.cropReason}>{crop.reason}</Text>
                     <Text style={styles.cropYield}>Expected: {crop.expected_yield}</Text>
@@ -401,102 +459,98 @@ export default function SimulatorScreen() {
           </Animated.View>
         )}
       </ScrollView>
-    </View>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: theme.colors.background,
   },
   content: {
-    padding: theme.spacing.md,
+    padding: 20,
     paddingTop: 60,
     paddingBottom: 40,
   },
-  backButton: {
-    marginBottom: theme.spacing.md,
-  },
-  backText: {
-    fontSize: theme.fontSize.md,
-    color: theme.colors.primary,
-    fontWeight: '600',
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   header: {
-    fontSize: theme.fontSize.xxl,
+    fontSize: 32,
     fontWeight: 'bold',
-    color: theme.colors.primaryDark,
-    marginBottom: theme.spacing.xs,
+    fontFamily: 'Figtree_700Bold',
+    color: '#1b211a',
+    marginBottom: 8,
   },
   subtitle: {
-    fontSize: theme.fontSize.md,
-    color: theme.colors.textSecondary,
-    marginBottom: theme.spacing.xs,
+    fontSize: 14,
+    fontFamily: 'Figtree_400Regular',
+    color: '#1b211a',
+    marginBottom: 8,
   },
   location: {
-    fontSize: theme.fontSize.md,
-    color: theme.colors.primary,
-    marginBottom: theme.spacing.lg,
-    fontWeight: '500',
+    fontSize: 14,
+    fontFamily: 'Figtree_400Regular',
+    color: '#1b211a',
   },
   slidersCard: {
-    backgroundColor: theme.colors.white,
-    borderRadius: theme.borderRadius.md,
-    padding: theme.spacing.lg,
-    marginBottom: theme.spacing.md,
+    backgroundColor: '#1b211a',
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 14,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 4,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: theme.spacing.lg,
+    marginBottom: 20,
   },
   cardTitle: {
-    fontSize: theme.fontSize.lg,
+    fontSize: 24,
     fontWeight: 'bold',
-    color: theme.colors.text,
+    fontFamily: 'Figtree_700Bold',
+    color: '#ebd5ab',
   },
   resetButton: {
-    padding: theme.spacing.xs,
-  },
-  resetText: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.primary,
-    fontWeight: '600',
+    padding: 8,
   },
   sliderContainer: {
-    marginBottom: theme.spacing.xl,
+    marginBottom: 24,
   },
   sliderHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: theme.spacing.sm,
+    marginBottom: 12,
   },
   sliderLabel: {
-    fontSize: theme.fontSize.md,
+    fontSize: 14,
     fontWeight: '600',
-    color: theme.colors.text,
+    fontFamily: 'Figtree_600SemiBold',
+    color: '#ebd5ab',
   },
   valueContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.xs,
+    gap: 8,
   },
   sliderValue: {
-    fontSize: theme.fontSize.lg,
+    fontSize: 18,
     fontWeight: 'bold',
-    color: theme.colors.primary,
+    fontFamily: 'Figtree_700Bold',
+    color: '#8bae66',
   },
   deltaText: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.textSecondary,
+    fontSize: 12,
+    fontFamily: 'Figtree_400Regular',
+    color: '#8bae66',
   },
   slider: {
     width: '100%',
@@ -508,15 +562,16 @@ const styles = StyleSheet.create({
     marginTop: -8,
   },
   sliderLabelText: {
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.textSecondary,
+    fontSize: 11,
+    fontFamily: 'Figtree_400Regular',
+    color: '#8bae66',
   },
   button: {
-    backgroundColor: theme.colors.primary,
-    paddingVertical: theme.spacing.md + 4,
-    borderRadius: theme.borderRadius.md,
+    backgroundColor: '#8bae66',
+    paddingVertical: 16,
+    borderRadius: 12,
     alignItems: 'center',
-    marginTop: theme.spacing.md,
+    marginTop: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
@@ -527,112 +582,122 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   buttonText: {
-    fontSize: theme.fontSize.lg,
+    fontSize: 16,
     fontWeight: '700',
-    color: theme.colors.white,
+    fontFamily: 'Figtree_700Bold',
+    color: '#1b211a',
   },
   resultCard: {
-    backgroundColor: theme.colors.white,
-    borderRadius: theme.borderRadius.md,
-    padding: theme.spacing.lg,
+    backgroundColor: '#1b211a',
+    borderRadius: 20,
+    padding: 20,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 4,
   },
   resultTitle: {
-    fontSize: theme.fontSize.xl,
+    fontSize: 24,
     fontWeight: 'bold',
-    color: theme.colors.text,
-    marginBottom: theme.spacing.lg,
+    fontFamily: 'Figtree_700Bold',
+    color: '#ebd5ab',
   },
   conditionsBox: {
-    backgroundColor: theme.colors.background,
-    borderRadius: theme.borderRadius.sm,
-    padding: theme.spacing.md,
-    marginBottom: theme.spacing.md,
+    backgroundColor: 'rgba(139, 174, 102, 0.1)',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#8bae66',
   },
   conditionsTitle: {
-    fontSize: theme.fontSize.md,
+    fontSize: 14,
     fontWeight: '600',
-    color: theme.colors.text,
-    marginBottom: theme.spacing.sm,
+    fontFamily: 'Figtree_600SemiBold',
+    color: '#ebd5ab',
+    marginBottom: 12,
   },
   conditionRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: theme.spacing.xs,
+    marginBottom: 8,
   },
   conditionLabel: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.textSecondary,
+    fontSize: 13,
+    fontFamily: 'Figtree_400Regular',
+    color: '#8bae66',
   },
   conditionValue: {
-    fontSize: theme.fontSize.sm,
+    fontSize: 13,
     fontWeight: '600',
-    color: theme.colors.text,
+    fontFamily: 'Figtree_600SemiBold',
+    color: '#ebd5ab',
   },
   recommendationsBox: {
-    backgroundColor: '#E8F5E9',
-    borderRadius: theme.borderRadius.sm,
-    padding: theme.spacing.md,
-    marginBottom: theme.spacing.md,
+    backgroundColor: 'rgba(36, 129, 67, 0.2)',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 14,
     borderLeftWidth: 4,
-    borderLeftColor: theme.colors.success,
+    borderLeftColor: '#248143',
   },
   recommendationsTitle: {
-    fontSize: theme.fontSize.md,
+    fontSize: 14,
     fontWeight: '600',
-    color: theme.colors.text,
-    marginBottom: theme.spacing.sm,
+    fontFamily: 'Figtree_600SemiBold',
+    color: '#ebd5ab',
   },
   recommendationsText: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.text,
+    fontSize: 13,
+    fontFamily: 'Figtree_400Regular',
+    color: '#ebd5ab',
     lineHeight: 20,
   },
   cropsBox: {
-    backgroundColor: theme.colors.background,
-    borderRadius: theme.borderRadius.sm,
-    padding: theme.spacing.md,
+    backgroundColor: 'rgba(139, 174, 102, 0.1)',
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#8bae66',
   },
   cropsTitle: {
-    fontSize: theme.fontSize.md,
+    fontSize: 14,
     fontWeight: '600',
-    color: theme.colors.text,
-    marginBottom: theme.spacing.md,
+    fontFamily: 'Figtree_600SemiBold',
+    color: '#ebd5ab',
+    marginBottom: 12,
   },
   cropItem: {
-    backgroundColor: theme.colors.white,
-    borderRadius: theme.borderRadius.sm,
-    padding: theme.spacing.md,
-    marginBottom: theme.spacing.sm,
+    backgroundColor: 'rgba(27, 33, 26, 0.5)',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 8,
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: '#8bae66',
   },
   cropHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: theme.spacing.xs,
+    marginBottom: 8,
   },
   cropName: {
-    fontSize: theme.fontSize.md,
+    fontSize: 14,
     fontWeight: '600',
-    color: theme.colors.text,
-  },
-  cropSuitability: {
-    fontSize: 20,
+    fontFamily: 'Figtree_600SemiBold',
+    color: '#ebd5ab',
   },
   cropReason: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.textSecondary,
-    marginBottom: theme.spacing.xs,
+    fontSize: 12,
+    fontFamily: 'Figtree_400Regular',
+    color: '#8bae66',
+    marginBottom: 4,
   },
   cropYield: {
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.primary,
+    fontSize: 11,
+    fontFamily: 'Figtree_600SemiBold',
+    color: '#8bae66',
     fontWeight: '600',
   },
 });

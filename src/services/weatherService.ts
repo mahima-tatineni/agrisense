@@ -63,12 +63,22 @@ export interface CurrentWeather {
 }
 
 /**
- * Get device location
+ * Get device location (only if not cached)
  */
-export const getDeviceLocation = async (): Promise<{
+export const getDeviceLocation = async (
+  cachedLocation?: { latitude: number; longitude: number } | null
+): Promise<{
   latitude: number;
   longitude: number;
 } | null> => {
+  // Use cached location if available
+  if (cachedLocation) {
+    console.log(
+      `✅ [LOCATION] Using cached location: ${cachedLocation.latitude}, ${cachedLocation.longitude}`
+    );
+    return cachedLocation;
+  }
+
   try {
     console.log('📍 [LOCATION] Requesting location permissions...');
     const { status } = await Location.requestForegroundPermissionsAsync();
@@ -162,10 +172,12 @@ export const getCurrentWeatherFromForecast = (
 /**
  * Get weather data for dashboard
  */
-export const getWeatherData = async (): Promise<CurrentWeather | null> => {
+export const getWeatherData = async (
+  cachedLocation?: { latitude: number; longitude: number } | null
+): Promise<CurrentWeather | null> => {
   try {
-    // Get device location
-    const location = await getDeviceLocation();
+    // Get device location (uses cached if available)
+    const location = await getDeviceLocation(cachedLocation);
 
     if (!location) {
       console.warn('⚠️ [WEATHER] No location available, using default');

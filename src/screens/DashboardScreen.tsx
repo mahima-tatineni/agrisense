@@ -1,77 +1,46 @@
+import { Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold, useFonts } from '@expo-google-fonts/figtree';
+import { Feather } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import Animated, {
-    FadeInDown,
-    useAnimatedStyle,
-    useSharedValue,
-    withSpring,
+  FadeInDown,
 } from 'react-native-reanimated';
 import { theme } from '../constants/theme';
 import { t } from '../i18n/translations';
 import {
-    fetchWeatherForecast,
-    getDailyForecast,
-    getDeviceLocation,
-    getWeatherData,
-    WeatherResponse
+  fetchWeatherForecast,
+  getDailyForecast,
+  getDeviceLocation,
+  getWeatherData,
+  WeatherResponse
 } from '../services/weatherService';
 import { useAppStore } from '../store/appStore';
 import { RiskAlert } from '../types';
 
-// Animated action card component
-const AnimatedActionCard = ({ action, index, onPress }: any) => {
-  const scale = useSharedValue(1);
-
-  const animatedStyle = useAnimatedStyle(() => {
-    return {
-      transform: [{ scale: scale.value }],
-    };
-  });
-
-  const handlePressIn = () => {
-    scale.value = withSpring(0.95);
-  };
-
-  const handlePressOut = () => {
-    scale.value = withSpring(1);
-  };
-
-  return (
-    <Animated.View
-      entering={FadeInDown.delay(400 + index * 100).duration(400)}
-      style={[styles.actionCard, animatedStyle]}
-    >
-      <TouchableOpacity
-        onPress={onPress}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        activeOpacity={1}
-      >
-        <Text style={styles.actionIcon}>{action.icon}</Text>
-        <Text style={styles.actionTitle}>{action.title}</Text>
-      </TouchableOpacity>
-    </Animated.View>
-  );
-};
-
 export default function DashboardScreen() {
   const router = useRouter();
+  const [fontsLoaded] = useFonts({
+    Figtree_400Regular,
+    Figtree_600SemiBold,
+    Figtree_700Bold,
+  });
   const {
     language,
     farmProfile,
     weatherData,
     soilData,
     riskAlerts,
+    cachedLocation,
     setWeatherData,
     setSoilData,
     setRiskAlerts,
@@ -108,7 +77,8 @@ export default function DashboardScreen() {
       setLoadingWeather(true);
       console.log('🌤️ [DASHBOARD] Fetching weather data...');
 
-      const weather = await getWeatherData();
+      // Use cached location from store
+      const weather = await getWeatherData(cachedLocation);
 
       if (weather) {
         console.log('✅ [DASHBOARD] Weather data loaded:', weather);
@@ -120,7 +90,7 @@ export default function DashboardScreen() {
         });
 
         // Fetch full forecast for risk analysis
-        const location = await getDeviceLocation();
+        const location = cachedLocation || (await getDeviceLocation());
         if (location) {
           const forecast = await fetchWeatherForecast(location.latitude, location.longitude);
           if (forecast) {
@@ -317,387 +287,422 @@ export default function DashboardScreen() {
     { title: t('simulator', language), icon: '🔬', route: '/simulator' },
   ];
 
+  if (!fontsLoaded) {
+    return (
+      <View style={styles.container}>
+        <ActivityIndicator size="large" color="#ebd5ab" />
+      </View>
+    );
+  }
+
   return (
-    <View style={styles.container}>
+    <LinearGradient
+      colors={['#fbfff6ff', '#dbffb5ff', '#72ae3eff']}
+      style={styles.container}
+    >
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
+        {/* Header */}
         <Text style={styles.header}>{t('dashboard', language)}</Text>
-        <Text style={styles.location}>
-          📍 {farmProfile?.location.district}, {farmProfile?.location.state}
-        </Text>
 
-        {/* Weather Card */}
+        {/* Main Weather Display */}
         <Animated.View
           entering={FadeInDown.delay(100).duration(400)}
-          style={styles.card}
+          style={styles.mainWeatherSection}
         >
-          <Text style={styles.cardTitle}>{t('weather', language)}</Text>
           {loadingWeather ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={theme.colors.primary} />
-              <Text style={styles.loadingText}>Fetching weather data...</Text>
-            </View>
+            <ActivityIndicator size="large" color="#ebd5ab" />
           ) : weatherData ? (
-            <View style={styles.weatherContent}>
-              <View style={styles.weatherMain}>
-                <Text style={styles.temperature}>
-                  {weatherData.temperature}°C
-                </Text>
-                <Text style={styles.condition}>
+            <>
+              <Text style={styles.mainTemperature}>
+                {weatherData.temperature}°C
+              </Text>
+              <View style={styles.mainWeatherRight}>
+                <Text style={styles.mainCondition}>
                   {weatherData.condition.charAt(0).toUpperCase() +
                     weatherData.condition.slice(1)}
                 </Text>
+                <Text style={styles.mainWeatherDetail}>
+                  Humidity {weatherData.humidity}%
+                </Text>
+                <Text style={styles.mainWeatherDetail}>
+                  Rainfall {weatherData.rainfall.toFixed(1)}%
+                </Text>
               </View>
-              <View style={styles.weatherDetails}>
-                <View style={styles.weatherItem}>
-                  <Text style={styles.weatherLabel}>Humidity</Text>
-                  <Text style={styles.weatherValue}>
-                    {weatherData.humidity}%
-                  </Text>
-                </View>
-                <View style={styles.weatherItem}>
-                  <Text style={styles.weatherLabel}>Rainfall</Text>
-                  <Text style={styles.weatherValue}>
-                    {weatherData.rainfall.toFixed(1)}mm
-                  </Text>
-                </View>
-              </View>
-            </View>
-          ) : (
-            <Text style={styles.noDataText}>Weather data unavailable</Text>
-          )}
+            </>
+          ) : null}
+        </Animated.View>
+
+        {/* Three Metric Cards */}
+        <View style={styles.metricsRow}>
+          <Animated.View
+            entering={FadeInDown.delay(200).duration(400)}
+            style={styles.metricCard}
+          >
+            <Feather name="thermometer" size={24} color="#ebd5ab" style={{ marginBottom: 4 }} />
+            <Text style={styles.metricLabel}>Temperature</Text>
+            <Text style={styles.metricValue}>
+              {weatherData?.temperature || 23}°C
+            </Text>
+          </Animated.View>
+
+          <Animated.View
+            entering={FadeInDown.delay(250).duration(400)}
+            style={styles.metricCard}
+          >
+            <Feather name="wind" size={24} color="#ebd5ab" style={{ marginBottom: 4 }} />
+            <Text style={styles.metricLabel}>Wind</Text>
+            <Text style={styles.metricValue}>
+              {weatherData?.temperature || 23}°C
+            </Text>
+          </Animated.View>
+
+          <Animated.View
+            entering={FadeInDown.delay(300).duration(400)}
+            style={styles.metricCard}
+          >
+            <Feather name="cloud-rain" size={24} color="#ebd5ab" style={{ marginBottom: 4 }} />
+            <Text style={styles.metricLabel}>Rainfall</Text>
+            <Text style={styles.metricValue}>
+              {weatherData?.temperature || 23}°C
+            </Text>
+          </Animated.View>
+        </View>
+
+        {/* Moisture Level Card */}
+        <Animated.View
+          entering={FadeInDown.delay(350).duration(400)}
+          style={styles.moistureCard}
+        >
+          <View style={styles.moistureCircle}>
+            <Text style={styles.moisturePercentage}>
+              {soilData?.moisture || 75}%
+            </Text>
+          </View>
+          <View style={styles.moistureInfo}>
+            <Text style={styles.moistureTitle}>Moisture Level</Text>
+            <Text style={styles.moistureSubtitle}>Optimum Range</Text>
+          </View>
         </Animated.View>
 
         {/* Soil Status Card */}
         <Animated.View
-          entering={FadeInDown.delay(200).duration(400)}
-          style={styles.card}
+          entering={FadeInDown.delay(400).duration(400)}
+          style={styles.soilCard}
         >
-          <Text style={styles.cardTitle}>{t('soil_status', language)}</Text>
-          {soilData && (
-            <View style={styles.soilContent}>
-              <View style={styles.soilRow}>
-                <Text style={styles.soilLabel}>Type:</Text>
-                <Text style={styles.soilValue}>{soilData.type}</Text>
-              </View>
-              <View style={styles.soilRow}>
-                <Text style={styles.soilLabel}>pH:</Text>
-                <Text style={styles.soilValue}>{soilData.ph}</Text>
-              </View>
-              <View style={styles.soilRow}>
-                <Text style={styles.soilLabel}>Moisture:</Text>
-                <Text style={styles.soilValue}>{soilData.moisture}%</Text>
-              </View>
-              <View style={styles.nutrientRow}>
-                <View style={styles.nutrientItem}>
-                  <Text style={styles.nutrientLabel}>N</Text>
-                  <Text style={styles.nutrientValue}>{soilData.nitrogen}</Text>
-                </View>
-                <View style={styles.nutrientItem}>
-                  <Text style={styles.nutrientLabel}>P</Text>
-                  <Text style={styles.nutrientValue}>
-                    {soilData.phosphorus}
-                  </Text>
-                </View>
-                <View style={styles.nutrientItem}>
-                  <Text style={styles.nutrientLabel}>K</Text>
-                  <Text style={styles.nutrientValue}>{soilData.potassium}</Text>
-                </View>
+          <Text style={styles.soilTitle}>Soil Status</Text>
+
+          {/* NPK Nutrients */}
+          <View style={styles.npkRow}>
+            <View style={styles.npkItem}>
+              <Text style={styles.npkLabel}>Nitrogen</Text>
+              <Text style={[styles.npkStatus, { color: '#248143' }]}>High</Text>
+              <View style={styles.npkBarBg}>
+                <View style={[styles.npkBarFill, { width: '55%', backgroundColor: '#248143' }]} />
               </View>
             </View>
-          )}
+
+            <View style={styles.npkItem}>
+              <Text style={styles.npkLabel}>Phosphorous</Text>
+              <Text style={[styles.npkStatus, { color: '#ffec19' }]}>High</Text>
+              <View style={styles.npkBarBg}>
+                <View style={[styles.npkBarFill, { width: '55%', backgroundColor: '#ffec19' }]} />
+              </View>
+            </View>
+
+            <View style={styles.npkItem}>
+              <Text style={styles.npkLabel}>Potassium</Text>
+              <Text style={[styles.npkStatus, { color: '#d03f3f' }]}>High</Text>
+              <View style={styles.npkBarBg}>
+                <View style={[styles.npkBarFill, { width: '55%', backgroundColor: '#d03f3f' }]} />
+              </View>
+            </View>
+          </View>
+
+          {/* Soil pH */}
+          <View style={styles.phSection}>
+            <Text style={styles.phLabel}>Soil pH</Text>
+            <Text style={styles.phValue}>
+              {soilData?.ph || 6.5} Neutral
+            </Text>
+          </View>
+          <View style={styles.phBarBg}>
+            <View style={[styles.phBarFill, { width: '70%' }]} />
+          </View>
         </Animated.View>
 
         {/* Risk Alerts */}
         {riskAlerts.length > 0 && (
           <Animated.View
-            entering={FadeInDown.delay(300).duration(400)}
-            style={styles.alertCard}
+            entering={FadeInDown.delay(450).duration(400)}
+            style={styles.riskCard}
           >
-            <View style={styles.alertHeader}>
-              <Text style={styles.cardTitle}>{t('risk_alerts', language)}</Text>
-              <Text style={styles.alertCount}>{riskAlerts.length}</Text>
-            </View>
+            <Text style={styles.riskTitle}>Risk Alerts</Text>
             {riskAlerts.map((alert, index) => (
-              <View 
-                key={alert.id} 
-                style={[
-                  styles.alertItem,
-                  index < riskAlerts.length - 1 && styles.alertItemBorder
-                ]}
-              >
-                <View style={styles.alertTop}>
-                  <View style={styles.alertIconRow}>
-                    <Text style={styles.alertTypeIcon}>{getTypeIcon(alert.type)}</Text>
-                    <Text style={styles.alertSeverityIcon}>{getSeverityIcon(alert.severity)}</Text>
-                  </View>
-                  <View style={[
-                    styles.severityBadge,
-                    { backgroundColor: getSeverityColor(alert.severity) + '20' }
-                  ]}>
-                    <Text style={[
-                      styles.severityText,
-                      { color: getSeverityColor(alert.severity) }
-                    ]}>
-                      {alert.severity.toUpperCase()}
-                    </Text>
-                  </View>
-                </View>
-                <Text style={styles.alertMessage}>{alert.message}</Text>
-                <View style={styles.alertActionContainer}>
-                  <Text style={styles.alertActionLabel}>Action:</Text>
-                  <Text style={styles.alertAction}>{alert.action}</Text>
+              <View key={alert.id} style={styles.riskItem}>
+                <Text style={styles.riskIcon}>{getTypeIcon(alert.type)}</Text>
+                <View style={styles.riskContent}>
+                  <Text style={styles.riskMessage}>{alert.message}</Text>
+                  <Text style={styles.riskAction}>{alert.action}</Text>
                 </View>
               </View>
             ))}
           </Animated.View>
         )}
-
-        {/* Quick Actions */}
-        <Text style={styles.sectionTitle}>{t('quick_actions', language)}</Text>
-        <View style={styles.actionsGrid}>
-          {quickActions.map((action, index) => (
-            <AnimatedActionCard
-              key={action.route}
-              action={action}
-              index={index}
-              onPress={() => router.push(action.route as any)}
-            />
-          ))}
-        </View>
       </ScrollView>
-    </View>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: theme.colors.background,
   },
   content: {
-    padding: theme.spacing.md,
+    padding: 20,
     paddingTop: 60,
   },
   header: {
-    fontSize: theme.fontSize.xxl,
+    fontSize: 32,
     fontWeight: 'bold',
-    color: theme.colors.primaryDark,
-    marginBottom: theme.spacing.xs,
+    fontFamily: 'Figtree_700Bold',
+    color: '#1b211a',
+    marginBottom: 20,
   },
-  location: {
-    fontSize: theme.fontSize.md,
-    color: theme.colors.primary,
-    marginBottom: theme.spacing.lg,
-    fontWeight: '500',
-  },
-  card: {
-    backgroundColor: theme.colors.white,
-    borderRadius: theme.borderRadius.md,
-    padding: theme.spacing.lg,
-    marginBottom: theme.spacing.md,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  alertCard: {
-    backgroundColor: '#FFF3E0',
-    borderRadius: theme.borderRadius.md,
-    padding: theme.spacing.lg,
-    marginBottom: theme.spacing.md,
-    borderLeftWidth: 4,
-    borderLeftColor: theme.colors.warning,
-  },
-  alertHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: theme.spacing.md,
-  },
-  alertCount: {
-    backgroundColor: theme.colors.warning,
-    color: theme.colors.white,
-    fontSize: theme.fontSize.sm,
-    fontWeight: 'bold',
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: 2,
-    borderRadius: 12,
-    overflow: 'hidden',
-  },
-  alertItem: {
-    marginBottom: theme.spacing.md,
-  },
-  alertItemBorder: {
-    paddingBottom: theme.spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: '#FFE0B2',
-  },
-  alertTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: theme.spacing.xs,
-  },
-  alertIconRow: {
+  // Main Weather Section
+  mainWeatherSection: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.xs,
+    marginBottom: 20,
   },
-  alertTypeIcon: {
-    fontSize: 20,
-  },
-  alertSeverityIcon: {
-    fontSize: 18,
-  },
-  severityBadge: {
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: 2,
-    borderRadius: 8,
-  },
-  severityText: {
-    fontSize: theme.fontSize.xs,
+  mainTemperature: {
+    fontSize: 64,
     fontWeight: 'bold',
+    fontFamily: 'Figtree_700Bold',
+    color: '#1b211a',
   },
-  alertMessage: {
-    fontSize: theme.fontSize.md,
-    color: theme.colors.text,
-    marginBottom: theme.spacing.sm,
-    fontWeight: '500',
+  mainWeatherRight: {
+    marginLeft: 20,
   },
-  alertActionContainer: {
-    backgroundColor: '#FFFFFF',
-    padding: theme.spacing.sm,
-    borderRadius: theme.borderRadius.sm,
-    borderLeftWidth: 2,
-    borderLeftColor: theme.colors.primary,
-  },
-  alertActionLabel: {
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.textSecondary,
-    fontWeight: '600',
-    marginBottom: 2,
-  },
-  alertAction: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.text,
-    lineHeight: 18,
-  },
-  cardTitle: {
-    fontSize: theme.fontSize.lg,
-    fontWeight: '600',
-    color: theme.colors.text,
-    marginBottom: theme.spacing.md,
-  },
-  weatherContent: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  weatherMain: {
-    flex: 1,
-  },
-  temperature: {
-    fontSize: 36,
+  mainCondition: {
+    fontSize: 32,
     fontWeight: 'bold',
-    color: theme.colors.text,
-  },
-  condition: {
-    fontSize: theme.fontSize.md,
-    color: theme.colors.textSecondary,
-  },
-  weatherDetails: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  weatherItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: theme.spacing.xs,
-  },
-  weatherLabel: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.textSecondary,
-  },
-  weatherValue: {
-    fontSize: theme.fontSize.sm,
-    fontWeight: '600',
-    color: theme.colors.text,
-  },
-  soilContent: {},
-  soilRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: theme.spacing.sm,
-  },
-  soilLabel: {
-    fontSize: theme.fontSize.md,
-    color: theme.colors.textSecondary,
-  },
-  soilValue: {
-    fontSize: theme.fontSize.md,
-    fontWeight: '600',
-    color: theme.colors.text,
-  },
-  nutrientRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginTop: theme.spacing.md,
-    paddingTop: theme.spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-  },
-  nutrientItem: {
-    alignItems: 'center',
-  },
-  nutrientLabel: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.textSecondary,
+    fontFamily: 'Figtree_700Bold',
+    color: '#1b211a',
     marginBottom: 4,
   },
-  nutrientValue: {
-    fontSize: theme.fontSize.md,
-    fontWeight: '600',
-    color: theme.colors.text,
+  mainWeatherDetail: {
+    fontSize: 13,
+    fontFamily: 'Figtree_400Regular',
+    color: '#1b211a',
   },
-  sectionTitle: {
-    fontSize: theme.fontSize.lg,
-    fontWeight: '600',
-    color: theme.colors.text,
-    marginTop: theme.spacing.md,
-    marginBottom: theme.spacing.md,
-  },
-  actionsGrid: {
+  // Metrics Row
+  metricsRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     justifyContent: 'space-between',
+    marginBottom: 14,
   },
-  actionCard: {
-    width: '48%',
-    backgroundColor: theme.colors.white,
-    borderRadius: theme.borderRadius.md,
-    padding: theme.spacing.lg,
-    marginBottom: theme.spacing.md,
+  metricCard: {
+    backgroundColor: '#1b211a',
+    borderRadius: 20,
+    width: '31%',
+    height: 122,
+    padding: 12,
     alignItems: 'center',
+    justifyContent: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 4,
   },
-  actionIcon: {
-    fontSize: 40,
-    marginBottom: theme.spacing.sm,
-  },
-  actionTitle: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.text,
+  metricLabel: {
+    fontSize: 13,
+    fontFamily: 'Figtree_400Regular',
+    color: '#ebd5ab',
     textAlign: 'center',
-    fontWeight: '500',
+    marginBottom: 4,
+  },
+  metricValue: {
+    fontSize: 32,
+    fontWeight: 'bold',
+    fontFamily: 'Figtree_700Bold',
+    color: '#ebd5ab',
+  },
+  // Moisture Card
+  moistureCard: {
+    backgroundColor: '#1b211a',
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 122,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  moistureCircle: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    borderWidth: 10,
+    borderColor: '#8bae66',
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 20,
+  },
+  moisturePercentage: {
+    fontSize: 32,
+    fontWeight: 'bold',
+    fontFamily: 'Figtree_700Bold',
+    color: '#ebd5ab',
+  },
+  moistureInfo: {
+    flex: 1,
+  },
+  moistureTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    fontFamily: 'Figtree_700Bold',
+    color: '#ebd5ab',
+    marginBottom: 4,
+  },
+  moistureSubtitle: {
+    fontSize: 14,
+    fontFamily: 'Figtree_400Regular',
+    color: '#ebd5ab',
+  },
+  // Soil Card
+  soilCard: {
+    backgroundColor: '#1b211a',
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  soilTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    fontFamily: 'Figtree_700Bold',
+    color: '#ebd5ab',
+    marginBottom: 16,
+  },
+  npkRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 20,
+  },
+  npkItem: {
+    width: '31%',
+    borderWidth: 1,
+    borderColor: '#8bae66',
+    borderRadius: 20,
+    padding: 12,
+    height: 76,
+  },
+  npkLabel: {
+    fontSize: 12,
+    fontFamily: 'Figtree_400Regular',
+    color: '#ebd5ab',
+    marginBottom: 2,
+  },
+  npkStatus: {
+    fontSize: 8,
+    fontWeight: 'bold',
+    fontFamily: 'Figtree_700Bold',
+    marginBottom: 4,
+  },
+  npkBarBg: {
+    height: 10,
+    backgroundColor: 'rgba(123, 123, 123, 0.5)',
+    borderRadius: 5,
+    overflow: 'hidden',
+  },
+  npkBarFill: {
+    height: 10,
+    borderRadius: 5,
+  },
+  phSection: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  phLabel: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    fontFamily: 'Figtree_700Bold',
+    color: '#ebd5ab',
+  },
+  phValue: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    fontFamily: 'Figtree_700Bold',
+    color: '#ebd5ab',
+  },
+  phBarBg: {
+    height: 10,
+    backgroundColor: 'rgba(128, 128, 128, 0.5)',
+    borderRadius: 5,
+    overflow: 'hidden',
+  },
+  phBarFill: {
+    height: 10,
+    backgroundColor: '#248143',
+    borderRadius: 5,
+  },
+  // Risk Card
+  riskCard: {
+    backgroundColor: '#1b211a',
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  riskTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    fontFamily: 'Figtree_700Bold',
+    color: '#ebd5ab',
+    marginBottom: 16,
+  },
+  riskItem: {
+    flexDirection: 'row',
+    marginBottom: 12,
+  },
+  riskIcon: {
+    fontSize: 20,
+    marginRight: 12,
+  },
+  riskContent: {
+    flex: 1,
+  },
+  riskMessage: {
+    fontSize: 14,
+    fontFamily: 'Figtree_400Regular',
+    color: '#ebd5ab',
+    marginBottom: 4,
+  },
+  riskAction: {
+    fontSize: 12,
+    fontFamily: 'Figtree_400Regular',
+    color: '#8bae66',
   },
   loadingContainer: {
     alignItems: 'center',

@@ -218,6 +218,12 @@ export default function LocationScreen() {
   const autoSaveAndContinue = (state: string, district: string, coordinates: any) => {
     console.log('💾 [LOCATION] Auto-saving location:', state, district);
     
+    // Save location to store
+    const locationData = {
+      latitude: coordinates.latitude,
+      longitude: coordinates.longitude,
+    };
+    
     setFarmProfile({
       id: Date.now().toString(),
       location: {
@@ -228,9 +234,13 @@ export default function LocationScreen() {
       },
       lastUpdated: new Date().toISOString(),
     });
+    
+    // Cache location for future use
+    useAppStore.getState().setCachedLocation(locationData);
+    console.log('✅ [LOCATION] Location cached for future use');
 
     console.log('✅ [LOCATION] Navigating to dashboard');
-    router.push('/dashboard');
+    router.push('/(tabs)');
   };
 
   const handleContinue = () => {
@@ -249,8 +259,14 @@ export default function LocationScreen() {
       },
       lastUpdated: new Date().toISOString(),
     });
+    
+    // Cache location if we have coordinates
+    if (coords) {
+      useAppStore.getState().setCachedLocation(coords);
+      console.log('✅ [LOCATION] Location cached for future use');
+    }
 
-    router.push('/dashboard');
+    router.push('/(tabs)');
   };
 
   // Filter locations based on search
@@ -288,7 +304,10 @@ export default function LocationScreen() {
   const filteredLocations = getFilteredLocations();
 
   return (
-    <View style={styles.container}>
+    <LinearGradient
+      colors={['#fbfff6ff', '#dbffb5ff', '#72ae3eff']}
+      style={styles.container}
+    >
       {/* Background gradient area */}
       <View style={styles.topBackground} />
 
@@ -433,7 +452,7 @@ export default function LocationScreen() {
       </Animated.View>
 
 
-    </View>
+    </LinearGradient>
   );
 }
 
@@ -504,7 +523,6 @@ function LocationCard({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: theme.colors.primary,
   },
   topBackground: {
     height: '30%',

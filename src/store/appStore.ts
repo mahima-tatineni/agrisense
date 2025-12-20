@@ -11,6 +11,10 @@ interface AppState {
   farmProfile: FarmProfile | null;
   setFarmProfile: (profile: FarmProfile) => void;
   
+  // Location (cached from onboarding)
+  cachedLocation: { latitude: number; longitude: number } | null;
+  setCachedLocation: (location: { latitude: number; longitude: number } | null) => void;
+  
   // Data
   soilData: SoilData | null;
   setSoilData: (data: SoilData) => void;
@@ -48,6 +52,9 @@ export const useAppStore = create<AppState>((set) => ({
   
   farmProfile: null,
   setFarmProfile: (profile) => set({ farmProfile: profile }),
+  
+  cachedLocation: null,
+  setCachedLocation: (location) => set({ cachedLocation: location }),
   
   soilData: null,
   setSoilData: (data) => set({ soilData: data }),

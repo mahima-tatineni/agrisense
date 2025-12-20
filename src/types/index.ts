@@ -97,4 +97,5 @@ export interface WeatherData {
   humidity: number;
   rainfall: number;
   condition: string;
+  windSpeed?: number;
 }

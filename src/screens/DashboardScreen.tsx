@@ -4,26 +4,39 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Alert,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import Animated, {
-    FadeInDown,
+  FadeInDown,
 } from 'react-native-reanimated';
 import { theme } from '../constants/theme';
 import { t } from '../i18n/translations';
 import {
-    convertToLegacyFormat,
-    fetchWeatherForecast,
-    getDailyForecast,
-    getDeviceLocation,
-    getWeatherData,
-    WeatherResponse
+  SoilData as CsvSoilData,
+  estimateMoisture,
+  getAllLocations,
+  getClosestSoilData,
+  getNitrogenLevel,
+  getPhCategory,
+  getPhosphorusLevel,
+  getPotassiumLevel
+} from '../services/soilService';
+import {
+  convertToLegacyFormat,
+  fetchWeatherForecast,
+  getDailyForecast,
+  getDeviceLocation,
+  getWeatherData,
+  MeteosourceResponse,
+  WeatherResponse
 } from '../services/weatherService';
 import { useAppStore } from '../store/appStore';
 import { RiskAlert } from '../types';
@@ -49,10 +62,42 @@ export default function DashboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadingWeather, setLoadingWeather] = useState(true);
   const [weatherForecast, setWeatherForecast] = useState<WeatherResponse | null>(null);
+  const [csvSoilData, setCsvSoilData] = useState<CsvSoilData | null>(null);
+  const [loadingSoil, setLoadingSoil] = useState(true);
+  const [availableLocations, setAvailableLocations] = useState<Array<{ state: string; district: string; latitude: number; longitude: number }>>([]);
+  const [showLocationPicker, setShowLocationPicker] = useState(false);
+  const [selectedLocation, setSelectedLocation] = useState<{ state: string; district: string; latitude: number; longitude: number } | null>(null);
+  const [useDeviceLocation, setUseDeviceLocation] = useState(true);
 
   useEffect(() => {
     loadDashboardData();
+    loadAvailableLocations();
   }, []);
+
+  useEffect(() => {
+    // Reload data when location changes
+    if (selectedLocation && !useDeviceLocation) {
+      loadDashboardData();
+    }
+  }, [selectedLocation, useDeviceLocation]);
+
+  const loadAvailableLocations = async () => {
+    const locations = await getAllLocations();
+    setAvailableLocations(locations);
+  };
+
+  const handleLocationSelect = (location: { state: string; district: string; latitude: number; longitude: number }) => {
+    setSelectedLocation(location);
+    setUseDeviceLocation(false);
+    setShowLocationPicker(false);
+  };
+
+  const handleUseDeviceLocation = () => {
+    setUseDeviceLocation(true);
+    setSelectedLocation(null);
+    setShowLocationPicker(false);
+    loadDashboardData();
+  };
 
   const loadDashboardData = async () => {
     console.log('📊 [DASHBOARD] Loading dashboard data...');
@@ -60,17 +105,105 @@ export default function DashboardScreen() {
     // Load weather data from API
     await loadWeatherData();
 
-    // Load soil data (simulated for now)
-    setSoilData({
-      type: 'Loamy',
-      ph: 6.5,
-      nitrogen: 'Medium',
-      phosphorus: 'High',
-      potassium: 'Medium',
-      organicCarbon: 0.8,
-      moisture: 45,
-      lastTested: new Date().toISOString(),
-    });
+    // Load soil data from CSV based on location
+    await loadSoilData();
+  };
+
+  const loadSoilData = async () => {
+    try {
+      setLoadingSoil(true);
+      console.log('🌱 [DASHBOARD] Fetching soil data from CSV...');
+
+      // Use selected location or device location
+      let location;
+      if (!useDeviceLocation && selectedLocation) {
+        location = {
+          latitude: selectedLocation.latitude,
+          longitude: selectedLocation.longitude
+        };
+        console.log(`📍 [DASHBOARD] Using selected location: ${selectedLocation.district}, ${selectedLocation.state}`);
+      } else {
+        location = cachedLocation || (await getDeviceLocation());
+      }
+      
+      if (!location) {
+        console.warn('⚠️ [DASHBOARD] No location available for soil data');
+        // Use default soil data
+        setSoilData({
+          type: 'Loamy',
+          ph: 6.5,
+          nitrogen: 'Medium',
+          phosphorus: 'Medium',
+          potassium: 'Medium',
+          organicCarbon: 0.8,
+          moisture: 45,
+          lastTested: new Date().toISOString(),
+        });
+        return;
+      }
+
+      // Get current month
+      const currentMonth = new Date().toLocaleString('en-US', { month: 'long' });
+      
+      // Fetch closest soil data from CSV
+      const closestSoil = await getClosestSoilData(
+        location.latitude,
+        location.longitude,
+        currentMonth
+      );
+
+      if (closestSoil) {
+        setCsvSoilData(closestSoil);
+        
+        // Get NPK levels
+        const nLevel = getNitrogenLevel(closestSoil.nitrogen_mgkg);
+        const pLevel = getPhosphorusLevel(closestSoil.phosphorus_mgkg);
+        const kLevel = getPotassiumLevel(closestSoil.potassium_mgkg);
+        const phCategory = getPhCategory(closestSoil.soil_pH);
+        const moisture = estimateMoisture(closestSoil.soil_texture, closestSoil.rainfall_mm);
+
+        // Update store with CSV data
+        setSoilData({
+          type: closestSoil.soil_type,
+          ph: closestSoil.soil_pH,
+          nitrogen: nLevel.level,
+          phosphorus: pLevel.level,
+          potassium: kLevel.level,
+          organicCarbon: closestSoil.organic_carbon_pct,
+          moisture: moisture,
+          lastTested: new Date().toISOString(),
+        });
+
+        console.log(`✅ [DASHBOARD] Soil data loaded from ${closestSoil.district}, ${closestSoil.state}`);
+      } else {
+        console.warn('⚠️ [DASHBOARD] No soil data found, using defaults');
+        setSoilData({
+          type: 'Loamy',
+          ph: 6.5,
+          nitrogen: 'Medium',
+          phosphorus: 'Medium',
+          potassium: 'Medium',
+          organicCarbon: 0.8,
+          moisture: 45,
+          lastTested: new Date().toISOString(),
+        });
+      }
+    } catch (error) {
+      console.error('❌ [DASHBOARD] Error loading soil data:', error);
+      // Fallback to default
+      setSoilData({
+        type: 'Loamy',
+        ph: 6.5,
+        nitrogen: 'Medium',
+        phosphorus: 'Medium',
+        potassium: 'Medium',
+        organicCarbon: 0.8,
+        moisture: 45,
+        lastTested: new Date().toISOString(),
+      });
+    } finally {
+      setLoadingSoil(false);
+    }
   };
 
   const loadWeatherData = async () => {
@@ -78,22 +211,30 @@ export default function DashboardScreen() {
       setLoadingWeather(true);
       console.log('🌤️ [DASHBOARD] Fetching weather data...');
 
-      // Check if we have cached location, if not try to get it
-      let location = cachedLocation;
-      
-      if (!location) {
-        console.log('📍 [DASHBOARD] No cached location, attempting to fetch...');
-        location = await getDeviceLocation();
-        
-        if (location) {
-          // Cache the location for future use
-          useAppStore.getState().setCachedLocation(location);
-          console.log('✅ [DASHBOARD] Location fetched and cached:', location);
-        } else {
-          console.warn('⚠️ [DASHBOARD] Could not get location, using default');
-        }
+      // Use selected location or device location
+      let location;
+      if (!useDeviceLocation && selectedLocation) {
+        location = {
+          latitude: selectedLocation.latitude,
+          longitude: selectedLocation.longitude
+        };
       } else {
-        console.log('✅ [DASHBOARD] Using cached location:', cachedLocation);
+        location = cachedLocation;
+        
+        if (!location) {
+          console.log('📍 [DASHBOARD] No cached location, attempting to fetch...');
+          location = await getDeviceLocation();
+          
+          if (location) {
+            // Cache the location for future use
+            useAppStore.getState().setCachedLocation(location);
+            console.log('✅ [DASHBOARD] Location fetched and cached:', location);
+          } else {
+            console.warn('⚠️ [DASHBOARD] Could not get location, using default');
+          }
+        } else {
+          console.log('✅ [DASHBOARD] Using cached location:', cachedLocation);
+        }
       }
 
       // Use cached location from store (or newly fetched)
@@ -106,30 +247,42 @@ export default function DashboardScreen() {
           humidity: weather.humidity,
           rainfall: weather.rainfall,
           condition: weather.condition,
+          windSpeed: weather.windSpeed,
         });
 
         // Fetch full forecast for risk analysis
-        const location = cachedLocation || (await getDeviceLocation());
         if (location) {
           const forecast = await fetchWeatherForecast(location.latitude, location.longitude);
           if (forecast) {
             // Convert Meteosource format to legacy format for risk analysis
             const legacyForecast = convertToLegacyFormat(forecast);
             setWeatherForecast(legacyForecast);
-            // Generate risk alerts based on forecast
-            const risks = generateRiskAlerts(legacyForecast);
+            // Generate risk alerts based on forecast (use original Meteosource format)
+            const risks = generateRiskAlerts(forecast);
             setRiskAlerts(risks);
           }
         }
       } else {
-        console.warn('⚠️ [DASHBOARD] No weather data available, using defaults');
-        // Fallback to default data
-        setWeatherData({
-          temperature: 28,
-          humidity: 65,
-          rainfall: 0,
-          condition: 'Partly Cloudy',
-        });
+        console.warn('⚠️ [DASHBOARD] No weather data available, using CSV fallback');
+        // Fallback to CSV data if available
+        if (csvSoilData) {
+          console.log('✅ [DASHBOARD] Using temperature from CSV dataset');
+          setWeatherData({
+            temperature: csvSoilData.avg_temperature_C,
+            humidity: csvSoilData.humidity_pct,
+            rainfall: csvSoilData.rainfall_mm,
+            condition: 'Partly Cloudy',
+            windSpeed: csvSoilData.wind_speed_kmh,
+          });
+        } else {
+          // Final fallback to default data
+          setWeatherData({
+            temperature: 28,
+            humidity: 65,
+            rainfall: 0,
+            condition: 'Partly Cloudy',
+          });
+        }
         setRiskAlerts([]);
       }
     } catch (error) {
@@ -151,11 +304,11 @@ export default function DashboardScreen() {
     }
   };
 
-  const generateRiskAlerts = (forecast: WeatherResponse): RiskAlert[] => {
+  const generateRiskAlerts = (forecast: MeteosourceResponse): RiskAlert[] => {
     const alerts: RiskAlert[] = [];
     
     // Check if forecast data exists
-    if (!forecast || !forecast.list || forecast.list.length === 0) {
+    if (!forecast || !forecast.data || forecast.data.length === 0) {
       console.warn('⚠️ [RISK] No forecast data available for risk analysis');
       return [{
         id: `info-${Date.now()}`,
@@ -226,9 +379,9 @@ export default function DashboardScreen() {
       });
     }
 
-    // Check for high humidity (pest risk) - safely access list
+    // Check for high humidity (pest risk) - use Meteosource data
     try {
-      const humidDays = forecast.list.filter(item => item?.main?.humidity > 80);
+      const humidDays = forecast.data.filter(item => item?.humidity > 80);
       if (humidDays.length > 5) {
         alerts.push({
           id: `pest-${Date.now()}`,
@@ -243,9 +396,9 @@ export default function DashboardScreen() {
       console.warn('⚠️ [RISK] Could not analyze humidity data');
     }
 
-    // Check for strong winds - safely access list
+    // Check for strong winds - use Meteosource data
     try {
-      const windyDays = forecast.list.filter(item => item?.wind?.speed > 10);
+      const windyDays = forecast.data.filter(item => item?.wind?.speed > 10);
       if (windyDays.length > 3) {
         alerts.push({
           id: `wind-${Date.now()}`,
@@ -349,8 +502,22 @@ export default function DashboardScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
-        {/* Header */}
-        <Text style={styles.header}>{t('dashboard', language)}</Text>
+        {/* Header with Location Switcher */}
+        <View style={styles.headerContainer}>
+          <Text style={styles.header}>{t('dashboard', language)}</Text>
+          <TouchableOpacity 
+            style={styles.locationButton}
+            onPress={() => setShowLocationPicker(true)}
+          >
+            <Feather name="map-pin" size={16} color="#1b211a" />
+            <Text style={styles.locationButtonText}>
+              {useDeviceLocation 
+                ? 'Current Location' 
+                : `${selectedLocation?.district}, ${selectedLocation?.state}`}
+            </Text>
+            <Feather name="chevron-down" size={16} color="#1b211a" />
+          </TouchableOpacity>
+        </View>
 
         {/* Main Weather Display */}
         <Animated.View
@@ -400,7 +567,7 @@ export default function DashboardScreen() {
             <Feather name="wind" size={24} color="#ebd5ab" style={{ marginBottom: 4 }} />
             <Text style={styles.metricLabel}>Wind</Text>
             <Text style={styles.metricValue}>
-              {weatherData?.temperature || 23}°C
+              {weatherData?.windSpeed || 5} km/h
             </Text>
           </Animated.View>
 
@@ -411,7 +578,7 @@ export default function DashboardScreen() {
             <Feather name="cloud-rain" size={24} color="#ebd5ab" style={{ marginBottom: 4 }} />
             <Text style={styles.metricLabel}>Rainfall</Text>
             <Text style={styles.metricValue}>
-              {weatherData?.temperature || 23}°C
+              {weatherData?.rainfall?.toFixed(1) || 0} mm
             </Text>
           </Animated.View>
         </View>
@@ -439,43 +606,117 @@ export default function DashboardScreen() {
         >
           <Text style={styles.soilTitle}>Soil Status</Text>
 
-          {/* NPK Nutrients */}
-          <View style={styles.npkRow}>
-            <View style={styles.npkItem}>
-              <Text style={styles.npkLabel}>Nitrogen</Text>
-              <Text style={[styles.npkStatus, { color: '#248143' }]}>High</Text>
-              <View style={styles.npkBarBg}>
-                <View style={[styles.npkBarFill, { width: '55%', backgroundColor: '#248143' }]} />
-              </View>
-            </View>
+          {loadingSoil ? (
+            <ActivityIndicator size="small" color="#ebd5ab" style={{ marginVertical: 20 }} />
+          ) : csvSoilData ? (
+            <>
+              {/* NPK Nutrients */}
+              <View style={styles.npkRow}>
+                <View style={styles.npkItem}>
+                  <Text style={styles.npkLabel}>Nitrogen</Text>
+                  <Text style={[styles.npkStatus, { color: getNitrogenLevel(csvSoilData.nitrogen_mgkg).color }]}>
+                    {getNitrogenLevel(csvSoilData.nitrogen_mgkg).level}
+                  </Text>
+                  <View style={styles.npkBarBg}>
+                    <View style={[
+                      styles.npkBarFill,
+                      {
+                        width: `${getNitrogenLevel(csvSoilData.nitrogen_mgkg).percentage}%`,
+                        backgroundColor: getNitrogenLevel(csvSoilData.nitrogen_mgkg).color
+                      }
+                    ]} />
+                  </View>
+                </View>
 
-            <View style={styles.npkItem}>
-              <Text style={styles.npkLabel}>Phosphorous</Text>
-              <Text style={[styles.npkStatus, { color: '#ffec19' }]}>High</Text>
-              <View style={styles.npkBarBg}>
-                <View style={[styles.npkBarFill, { width: '55%', backgroundColor: '#ffec19' }]} />
-              </View>
-            </View>
+                <View style={styles.npkItem}>
+                  <Text style={styles.npkLabel}>Phosphorous</Text>
+                  <Text style={[styles.npkStatus, { color: getPhosphorusLevel(csvSoilData.phosphorus_mgkg).color }]}>
+                    {getPhosphorusLevel(csvSoilData.phosphorus_mgkg).level}
+                  </Text>
+                  <View style={styles.npkBarBg}>
+                    <View style={[
+                      styles.npkBarFill,
+                      {
+                        width: `${getPhosphorusLevel(csvSoilData.phosphorus_mgkg).percentage}%`,
+                        backgroundColor: getPhosphorusLevel(csvSoilData.phosphorus_mgkg).color
+                      }
+                    ]} />
+                  </View>
+                </View>
 
-            <View style={styles.npkItem}>
-              <Text style={styles.npkLabel}>Potassium</Text>
-              <Text style={[styles.npkStatus, { color: '#d03f3f' }]}>High</Text>
-              <View style={styles.npkBarBg}>
-                <View style={[styles.npkBarFill, { width: '55%', backgroundColor: '#d03f3f' }]} />
+                <View style={styles.npkItem}>
+                  <Text style={styles.npkLabel}>Potassium</Text>
+                  <Text style={[styles.npkStatus, { color: getPotassiumLevel(csvSoilData.potassium_mgkg).color }]}>
+                    {getPotassiumLevel(csvSoilData.potassium_mgkg).level}
+                  </Text>
+                  <View style={styles.npkBarBg}>
+                    <View style={[
+                      styles.npkBarFill,
+                      {
+                        width: `${getPotassiumLevel(csvSoilData.potassium_mgkg).percentage}%`,
+                        backgroundColor: getPotassiumLevel(csvSoilData.potassium_mgkg).color
+                      }
+                    ]} />
+                  </View>
+                </View>
               </View>
-            </View>
-          </View>
 
-          {/* Soil pH */}
-          <View style={styles.phSection}>
-            <Text style={styles.phLabel}>Soil pH</Text>
-            <Text style={styles.phValue}>
-              {soilData?.ph || 6.5} Neutral
-            </Text>
-          </View>
-          <View style={styles.phBarBg}>
-            <View style={[styles.phBarFill, { width: '70%' }]} />
-          </View>
+              {/* Soil pH */}
+              <View style={styles.phSection}>
+                <Text style={styles.phLabel}>Soil pH</Text>
+                <Text style={styles.phValue}>
+                  {csvSoilData.soil_pH.toFixed(1)} {getPhCategory(csvSoilData.soil_pH)}
+                </Text>
+              </View>
+              <View style={styles.phBarBg}>
+                <View style={[
+                  styles.phBarFill,
+                  {
+                    width: `${Math.min((csvSoilData.soil_pH / 14) * 100, 100)}%`,
+                    backgroundColor: csvSoilData.soil_pH < 6.5 ? '#d03f3f' : csvSoilData.soil_pH <= 7.5 ? '#248143' : '#ffec19'
+                  }
+                ]} />
+              </View>
+            </>
+          ) : (
+            <>
+              {/* Fallback NPK Display */}
+              <View style={styles.npkRow}>
+                <View style={styles.npkItem}>
+                  <Text style={styles.npkLabel}>Nitrogen</Text>
+                  <Text style={[styles.npkStatus, { color: '#ffec19' }]}>Medium</Text>
+                  <View style={styles.npkBarBg}>
+                    <View style={[styles.npkBarFill, { width: '50%', backgroundColor: '#ffec19' }]} />
+                  </View>
+                </View>
+
+                <View style={styles.npkItem}>
+                  <Text style={styles.npkLabel}>Phosphorous</Text>
+                  <Text style={[styles.npkStatus, { color: '#ffec19' }]}>Medium</Text>
+                  <View style={styles.npkBarBg}>
+                    <View style={[styles.npkBarFill, { width: '50%', backgroundColor: '#ffec19' }]} />
+                  </View>
+                </View>
+
+                <View style={styles.npkItem}>
+                  <Text style={styles.npkLabel}>Potassium</Text>
+                  <Text style={[styles.npkStatus, { color: '#ffec19' }]}>Medium</Text>
+                  <View style={styles.npkBarBg}>
+                    <View style={[styles.npkBarFill, { width: '50%', backgroundColor: '#ffec19' }]} />
+                  </View>
+                </View>
+              </View>
+
+              {/* Soil pH */}
+              <View style={styles.phSection}>
+                <Text style={styles.phLabel}>Soil pH</Text>
+                <Text style={styles.phValue}>6.5 Neutral</Text>
+              </View>
+              <View style={styles.phBarBg}>
+                <View style={[styles.phBarFill, { width: '50%' }]} />
+              </View>
+            </>
+          )}
         </Animated.View>
 
         {/* Risk Alerts */}
@@ -497,6 +738,63 @@ export default function DashboardScreen() {
           </Animated.View>
         )}
       </ScrollView>
+
+      {/* Location Picker Modal */}
+      <Modal
+        visible={showLocationPicker}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowLocationPicker(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select Location</Text>
+              <TouchableOpacity onPress={() => setShowLocationPicker(false)}>
+                <Feather name="x" size={24} color="#1b211a" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={styles.locationList}>
+              {/* Device Location Option */}
+              <TouchableOpacity
+                style={[styles.locationItem, useDeviceLocation && styles.locationItemActive]}
+                onPress={handleUseDeviceLocation}
+              >
+                <Feather name="navigation" size={20} color={useDeviceLocation ? '#72ae3e' : '#1b211a'} />
+                <Text style={[styles.locationItemText, useDeviceLocation && styles.locationItemTextActive]}>
+                  Use Current Location
+                </Text>
+                {useDeviceLocation && <Feather name="check" size={20} color="#72ae3e" />}
+              </TouchableOpacity>
+
+              {/* Available Locations */}
+              {availableLocations.map((loc, index) => {
+                const isSelected = !useDeviceLocation && 
+                  selectedLocation?.district === loc.district && 
+                  selectedLocation?.state === loc.state;
+                
+                return (
+                  <TouchableOpacity
+                    key={`${loc.state}-${loc.district}-${index}`}
+                    style={[styles.locationItem, isSelected && styles.locationItemActive]}
+                    onPress={() => handleLocationSelect(loc)}
+                  >
+                    <Feather name="map-pin" size={20} color={isSelected ? '#72ae3e' : '#1b211a'} />
+                    <View style={styles.locationItemInfo}>
+                      <Text style={[styles.locationItemText, isSelected && styles.locationItemTextActive]}>
+                        {loc.district}
+                      </Text>
+                      <Text style={styles.locationItemSubtext}>{loc.state}</Text>
+                    </View>
+                    {isSelected && <Feather name="check" size={20} color="#72ae3e" />}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </LinearGradient>
   );
 }
@@ -509,12 +807,30 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingTop: 60,
   },
+  headerContainer: {
+    marginBottom: 20,
+  },
   header: {
     fontSize: 32,
     fontWeight: 'bold',
     fontFamily: 'Figtree_700Bold',
     color: '#1b211a',
-    marginBottom: 20,
+    marginBottom: 8,
+  },
+  locationButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.7)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    alignSelf: 'flex-start',
+    gap: 6,
+  },
+  locationButtonText: {
+    fontSize: 14,
+    fontFamily: 'Figtree_600SemiBold',
+    color: '#1b211a',
   },
   // Main Weather Section
   mainWeatherSection: {
@@ -571,7 +887,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   metricValue: {
-    fontSize: 32,
+    fontSize: 20,
     fontWeight: 'bold',
     fontFamily: 'Figtree_700Bold',
     color: '#ebd5ab',
@@ -656,7 +972,7 @@ const styles = StyleSheet.create({
     height: 76,
   },
   npkLabel: {
-    fontSize: 12,
+    fontSize: 10,
     fontFamily: 'Figtree_400Regular',
     color: '#ebd5ab',
     marginBottom: 2,
@@ -762,5 +1078,63 @@ const styles = StyleSheet.create({
     color: theme.colors.textSecondary,
     textAlign: 'center',
     paddingVertical: theme.spacing.md,
+  },
+  // Location Picker Modal
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: '#fbfff6ff',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    maxHeight: '80%',
+    paddingBottom: 20,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#dbffb5ff',
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    fontFamily: 'Figtree_700Bold',
+    color: '#1b211a',
+  },
+  locationList: {
+    maxHeight: 500,
+  },
+  locationItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#dbffb5ff',
+    gap: 12,
+  },
+  locationItemActive: {
+    backgroundColor: 'rgba(114, 174, 62, 0.1)',
+  },
+  locationItemInfo: {
+    flex: 1,
+  },
+  locationItemText: {
+    fontSize: 16,
+    fontFamily: 'Figtree_600SemiBold',
+    color: '#1b211a',
+  },
+  locationItemTextActive: {
+    color: '#72ae3e',
+  },
+  locationItemSubtext: {
+    fontSize: 14,
+    fontFamily: 'Figtree_400Regular',
+    color: '#666',
+    marginTop: 2,
   },
 });
